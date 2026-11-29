@@ -1,0 +1,15 @@
+name: Feature request
+description: Describe a planning outcome or improvement.
+body:
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Planning problem and desired outcome
+      description: Who needs this, what decision it supports, and how success can be verified.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior and alternatives
+      description: Include financial, permission, export or historical-version implications if relevant.

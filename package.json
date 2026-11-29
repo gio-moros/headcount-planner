@@ -20,9 +20,11 @@
     "test:integration": "vitest run --config vitest.integration.config.mts",
     "schema:check": "tsx scripts/generate-schema.ts --check",
     "benchmark": "tsx scripts/benchmark-forecast.ts",
-    "verify": "npm run typecheck && npm test && npm run build",
+    "verify": "npm run format:check && npm run docs:check && npm run schema:check && npm run typecheck && npm run test:coverage && npm run build",
     "preview": "node scripts/serve.mjs",
-    "format:check": "prettier --check src app tests scripts *.ts *.mts *.json"
+    "format:check": "prettier --check src app tests scripts docs .github public *.ts *.mts *.json *.md --ignore-unknown",
+    "test:coverage": "vitest run --coverage",
+    "docs:check": "node scripts/check-docs.mjs"
   },
   "dependencies": {
     "@expo-google-fonts/dm-sans": "^0.4.2",
@@ -63,10 +65,14 @@
     "@testing-library/react": "^16.3.3",
     "@types/papaparse": "^5.5.2",
     "@types/react": "^19.3.3",
+    "@vitest/coverage-v8": "5.1.2",
     "jsdom": "^31.0.1",
     "prettier": "^3.10.1",
     "tsx": "^4.23.15",
     "typescript": "~6.0.3",
     "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": "24.x"
   }
 }

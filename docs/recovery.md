@@ -22,7 +22,7 @@ Verification checks:
 
 Schema-specific dumps omit dependencies. The drill creates the required extensions in the scratch database and uses the local stack's existing database roles. Restoring Auth ownership requires the local `supabase_admin` role; the drill does not replace ownership with the caller. These constraints follow PostgreSQL's documented [schema selection and ownership behavior](https://www.postgresql.org/docs/17/app-pgdump.html).
 
-The local CI job seeds a fictional scenario, runs the real Supabase integration suite, builds the shared web app and runs its Playwright journey, then runs the recovery drill and publishes the evidence file. The GitHub Actions workflow runs these checks on pushes and pull requests; inspect its latest result before release.
+The local CI job seeds a fictional scenario, runs the real Supabase integration suite, builds the shared web app and runs its Playwright journey, then runs the recovery drill and publishes the evidence file. The drill still runs after an earlier test failure when backend startup succeeded. The exact hidden JSON file is explicitly included in the artifact, with 14-day retention; no environment file or raw backup is uploaded. The GitHub Actions workflow runs these checks on pushes and pull requests; inspect its latest result before release.
 
 ## Limits and interrupted runs
 
