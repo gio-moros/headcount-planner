@@ -1,0 +1,152 @@
+// @vitest-environment jsdom
+import React from 'react';
+import { afterEach, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import Papa from 'papaparse';
+import { emptyInputs, newPosition } from '../src/domain/sample';
+import { calculateForecast } from '../src/domain/forecast';
+const mocks = vi.hoisted(() => ({ planner: {} as any, download: vi.fn() }));
+vi.mock('react-native', () => vi.importActual<Record<string, unknown>>('react-native-web'));
+vi.mock('lucide-react-native', () => ({
+  ArrowDownToLine: () => null,
+  ArrowRight: () => null,
+  Plus: () => null,
+  Check: () => null,
+  X: () => null,
+}));
+vi.mock('../src/data/PlannerContext', () => ({ usePlanner: () => mocks.planner }));
+vi.mock('../src/ui/Select', () => import('../src/ui/Select.web'));
+vi.mock('../src/domain/transfers', async (original) => ({
+  ...(await original<object>()),
+  download: mocks.download,
+}));
+import Financial from '../src/screens/Financial';
+
+function setPlan(id: string, teamId: string, salary: number) {
+  const inputs = emptyInputs('2028-01-01');
+  inputs.assumptions.horizonMonths = 1;
+  inputs.teams = [
+    {
+      id: teamId,
+      name: teamId,
+      description: '',
+      color: '#123456',
+      availability: 0.5,
+      archived: false,
+    },
+  ];
+  inputs.positions = [
+    {
+      ...newPosition(teamId, '2028-01-01'),
+      id: 'seat',
+      annualSalary: salary,
+      status: 'current',
+      rampDays: 0,
+    },
+  ];
+  mocks.planner = {
+    scenario: { id, name: id, inputs, revision: 3, kind: 'plan' },
+    forecast: calculateForecast(inputs),
+    canEdit: true,
+    update: vi.fn(),
+  };
+}
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+it('resets team filters and open expense forms when switching scenarios, and exports the displayed costs', async () => {
+  setPlan('First', 'Team A', 120000);
+  const view = render(React.createElement(Financial));
+  fireEvent.change(screen.getByRole('combobox', { name: 'Financial team filter' }), {
+    target: { value: 'Team A' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Add expense' }));
+  expect(await screen.findByRole('dialog')).toBeTruthy();
+  setPlan('Second', 'Team B', 240000);
+  view.rerender(React.createElement(Financial));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(
+    (screen.getByRole('combobox', { name: 'Financial team filter' }) as HTMLSelectElement).value,
+  ).toBe('all');
+  fireEvent.click(screen.getByRole('button', { name: 'Export table CSV' }));
+  const rows = Papa.parse<Record<string, string>>(mocks.download.mock.calls[0]![0], {
+    header: true,
+  }).data;
+  expect(rows[0]?.['Known expense USD']).toBe('20000');
+  expect(rows[0]?.Complete).toBe('Yes');
+  expect(rows[0]?.['Scenario ID']).toBe('Second');
+  expect(rows[0]?.Revision).toBe('3');
+  expect(rows[0]?.['Team scope']).toBe('All teams');
+  expect(rows[0]?.['Period aggregation']).toBe('month');
+  expect(rows[0]?.['Assumptions confirmed']).toBe('No');
+  expect(JSON.parse(rows[0]!['Assumptions JSON']!)).toEqual(
+    mocks.planner.scenario.inputs.assumptions,
+  );
+  expect(mocks.download.mock.calls[0]![1]).toBe('Second-financial-forecast.csv');
+});
+
+it('includes the selected team, period, revision and assumptions in a scoped financial CSV', () => {
+  setPlan('Plan', 'Team A', 120000);
+  render(React.createElement(Financial));
+  fireEvent.change(screen.getByRole('combobox', { name: 'Financial team filter' }), {
+    target: { value: 'Team A' },
+  });
+  fireEvent.change(screen.getByRole('combobox', { name: 'Financial period' }), {
+    target: { value: 'quarter' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Export table CSV' }));
+  const row = Papa.parse<Record<string, string>>(mocks.download.mock.calls[0]![0], { header: true })
+    .data[0]!;
+  expect(row.Period).toBe('2028 Q1');
+  expect(row['Known expense USD']).toBe('10000');
+  expect(row['Team scope ID']).toBe('Team A');
+  expect(row['Team scope']).toBe('Team A');
+  expect(row['Period aggregation']).toBe('quarter');
+  expect(row['Forecast months']).toBe('1');
+  expect(row['Reporting currency']).toBe('USD');
+  fireEvent.click(screen.getByRole('button', { name: 'Export monthly detail CSV' }));
+  const detail = Papa.parse<Record<string, string>>(mocks.download.mock.calls.at(-1)![0], {
+    header: true,
+  }).data;
+  expect(detail[0]).toMatchObject({
+    Month: '2028-01',
+    'Team ID': 'Team A',
+    'Source type': 'position',
+    'Source ID': 'seat',
+    'Known expense USD': '10000',
+  });
+  expect(JSON.parse(detail[0]!['Assumptions JSON']!)).toEqual(
+    mocks.planner.scenario.inputs.assumptions,
+  );
+});
+
+it('explains empty monthly cost detail without producing an empty file', () => {
+  setPlan('Plan', 'Team A', 120000);
+  render(React.createElement(Financial));
+  fireEvent.change(screen.getByRole('combobox', { name: 'Financial team filter' }), {
+    target: { value: 'shared' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Export monthly detail CSV' }));
+  expect(screen.getByRole('alert').textContent).toContain('No monthly cost lines are available');
+  expect(mocks.download).not.toHaveBeenCalled();
+});
+
+it('falls back to all teams if the filtered team is removed from the current plan', () => {
+  setPlan('Plan', 'Team A', 120000);
+  const view = render(React.createElement(Financial));
+  fireEvent.change(screen.getByRole('combobox', { name: 'Financial team filter' }), {
+    target: { value: 'Team A' },
+  });
+  setPlan('Plan', 'Team B', 240000);
+  view.rerender(React.createElement(Financial));
+  expect(
+    (screen.getByRole('combobox', { name: 'Financial team filter' }) as HTMLSelectElement).value,
+  ).toBe('all');
+  fireEvent.click(screen.getByRole('button', { name: 'Export table CSV' }));
+  expect(
+    Papa.parse<Record<string, string>>(mocks.download.mock.calls[0]![0], { header: true })
+      .data[0]?.['Known expense USD'],
+  ).toBe('20000');
+});

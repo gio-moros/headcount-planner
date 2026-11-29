@@ -1,0 +1,60 @@
+name: Verify planner
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run format:check
+      - run: npm run schema:check
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm run verify
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: browser-test-artifacts
+          path: |
+            test-results/
+            playwright-report/
+  supabase:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.121.0
+      - run: npm run backend:start
+      - run: npm run backend:seed
+      - run: npm run test:integration
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e:shared
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: shared-browser-test-artifacts
+          path: |
+            test-results/shared/
+            playwright-report/shared/
+      - run: npm run backend:recovery-drill
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: local-recovery-evidence
+          path: .codex/recovery-drill-latest.json
+      - run: npm run backend:stop
+        if: always()

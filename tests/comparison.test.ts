@@ -1,0 +1,273 @@
+import { expect, it } from 'vitest';
+import Excel from 'exceljs';
+import Papa from 'papaparse';
+import Decimal from 'decimal.js';
+import { compareScenarios } from '../src/domain/comparison';
+import {
+  calculateScenarioForecast,
+  ENGINE_VERSION,
+  LEGACY_ENGINE_VERSION,
+} from '../src/domain/forecast';
+import { emptyInputs, newPosition } from '../src/domain/sample';
+import {
+  buildForecastWorkbook,
+  comparisonDeliveryRows,
+  comparisonSummaryRows,
+  costDetailRows,
+  csvString,
+} from '../src/domain/transfers';
+import type { Scenario } from '../src/domain/types';
+import { financialPeriods } from '../src/domain/financialPeriods';
+
+function plan(id: string, start = '2027-01-01', months = 3, monthly = 0.1): Scenario {
+  const inputs = emptyInputs(start);
+  inputs.assumptions.horizonMonths = months;
+  inputs.expenses = [
+    {
+      id: 'tools',
+      name: 'Tools',
+      teamId: null,
+      category: 'Software',
+      amount: monthly,
+      currency: 'USD',
+      cadence: 'monthly',
+      startDate: start,
+      endDate: null,
+    },
+  ];
+  return {
+    id,
+    name: 'Same name',
+    workspaceId: 'workspace',
+    kind: 'plan',
+    revision: 3,
+    createdAt: '',
+    updatedAt: '',
+    inputs,
+  };
+}
+const calculate = (...scenarios: Scenario[]) =>
+  scenarios.map((scenario) => ({ scenario, forecast: calculateScenarioForecast(scenario) }));
+
+it('compares exactly the overlapping months and sums monetary values with decimal arithmetic', () => {
+  const result = compareScenarios(
+    'base',
+    calculate(plan('base'), plan('other', '2027-02-01', 3, 0.2)),
+  );
+  expect(result.months).toEqual(['2027-02', '2027-03']);
+  expect(result.rows.map((r) => [r.knownCost, r.knownCostDelta, r.totalCost])).toEqual([
+    [0.2, 0, 0.3],
+    [0.4, 0.2, 0.6],
+  ]);
+});
+
+it('leaves no-overlap amounts unavailable rather than presenting a zero-cost comparison', () => {
+  const comparisons = calculate(plan('base', '2027-01-01', 1), plan('other', '2027-02-01', 1));
+  const result = compareScenarios('base', comparisons);
+  expect(result.months).toEqual([]);
+  expect(
+    result.rows.every(
+      (r) => r.knownCost === null && r.knownCostDelta === null && r.complete === null,
+    ),
+  ).toBe(true);
+  const rows = Papa.parse<Record<string, string>>(
+    csvString(comparisonSummaryRows('base', comparisons)),
+    { header: true },
+  ).data;
+  expect(rows[0]!['Shared-period known expense USD']).toBe('');
+  expect(rows[0]!['Known cost delta vs active USD']).toBe('');
+  expect(rows[0]!['Shared-period complete']).toBe('No overlap');
+});
+
+it('marks deltas incomplete if the active plan lacks costs, even when an alternative is complete', () => {
+  const base = plan('base');
+  base.inputs.expenses[0]!.currency = 'CAD';
+  const result = compareScenarios('base', calculate(base, plan('other')));
+  expect(result.rows[0]).toMatchObject({ knownCost: 0, complete: false, deltaComplete: false });
+  expect(result.rows[1]).toMatchObject({
+    knownCost: 0.3,
+    knownCostDelta: 0.3,
+    complete: true,
+    deltaComplete: false,
+  });
+});
+
+it('evaluates completeness within the common period without hiding full-horizon warnings', () => {
+  const base = plan('base');
+  base.inputs.expenses[0]!.currency = 'CAD';
+  base.inputs.assumptions.fx = { '2027-02': { CAD: 0.75 }, '2027-03': { CAD: 0.75 } };
+  const comparisons = calculate(base, plan('other', '2027-02-01', 2));
+  expect(comparisons[0]!.forecast.monthlyCosts[0]!.complete).toBe(false);
+  expect(
+    compareScenarios('base', comparisons).rows.every((r) => r.complete && r.deltaComplete),
+  ).toBe(true);
+  expect(comparisonSummaryRows('base', comparisons)[0]!['Full-horizon complete']).toBe('No');
+});
+
+it('keeps workforce balances at the end of each scenario rather than summing monthly headcount', () => {
+  const base = plan('base');
+  base.inputs.teams = [
+    {
+      id: 't',
+      name: 'Team',
+      description: '',
+      color: '#123456',
+      availability: 0.5,
+      archived: false,
+    },
+  ];
+  base.inputs.positions = [
+    {
+      ...newPosition('t', '2027-01-01'),
+      status: 'current',
+      annualSalary: 120000,
+      fte: 0.5,
+      rampDays: 0,
+    },
+  ];
+  const row = compareScenarios('base', calculate(base)).rows[0]!;
+  expect(row.endHeadcount).toBe(1);
+  expect(row.endFte).toBe(0.5);
+});
+
+it('keeps repeated scenario names distinguishable and exports their own assumptions without mutation', () => {
+  const base = plan('base');
+  const other = plan('other');
+  other.inputs.assumptions.confirmed = true;
+  other.inputs.assumptions.hiringLeadDays = 90;
+  other.inputs.assumptions.fx = { '2027-01': { CAD: 0.75 } };
+  other.inputs.assumptions.roleDefaults = [
+    { id: 'r', name: 'Engineer', level: 'L4', annualSalary: null, currency: 'CAD' },
+  ];
+  const before = JSON.stringify([base, other]);
+  const rows = comparisonSummaryRows('base', calculate(base, other));
+  expect(rows.map((r) => r['Scenario ID'])).toEqual(['base', 'other']);
+  expect(rows.map((r) => r['Active scenario ID'])).toEqual(['base', 'base']);
+  expect(JSON.parse(rows[1]!['Assumptions JSON'])).toEqual(other.inputs.assumptions);
+  expect(rows[1]!['Assumptions confirmed']).toBe('Yes');
+  expect(JSON.stringify([base, other])).toBe(before);
+});
+
+it('identifies historical model differences and preserves the pinned calculation in comparisons', () => {
+  const snapshot = {
+    ...plan('old'),
+    kind: 'snapshot' as const,
+    snapshotEngineVersion: LEGACY_ENGINE_VERSION,
+  };
+  const rows = comparisonSummaryRows('old', calculate(snapshot, plan('current')));
+  expect(rows[0]!['Engine version']).toBe(LEGACY_ENGINE_VERSION);
+  expect(rows[1]!['Engine version']).toBe(ENGINE_VERSION);
+  expect(rows[1]!['Active engine version']).toBe(LEGACY_ENGINE_VERSION);
+  expect(rows[1]!['Same calculation version']).toBe('No');
+});
+
+it('exports each participating team with its own effort, dates and unfinished work', () => {
+  const base = plan('base', '2027-01-01', 1);
+  base.inputs.teams = ['a', 'b'].map((id) => ({
+    id,
+    name: id,
+    description: '',
+    color: '#123456',
+    availability: 1,
+    archived: false,
+  }));
+  base.inputs.positions = [
+    { ...newPosition('a', '2027-01-01'), annualSalary: 120000, rampDays: 0 },
+  ];
+  base.inputs.projects = [
+    {
+      id: 'p',
+      name: 'Launch',
+      description: '',
+      startDate: '2027-01-04',
+      deadline: '2027-01-29',
+      priority: 1,
+      archived: false,
+    },
+  ];
+  base.inputs.estimates = ['a', 'b'].map((teamId) => ({
+    id: teamId,
+    projectId: 'p',
+    teamId,
+    personWeeks: 1,
+    size: 'custom' as const,
+  }));
+  const rows = comparisonDeliveryRows(calculate(base));
+  expect(rows.map((r) => [r['Project ID'], r['Team ID'], r['Effort person-weeks']])).toEqual([
+    ['p', 'a', 1],
+    ['p', 'b', 1],
+  ]);
+  expect(rows[0]!.Completion).toBe('2027-01-08');
+  expect(rows[1]!.Completion).toBe('Beyond horizon');
+  expect(rows[1]!['Remaining person-weeks']).toBe(1);
+});
+
+it('exports the same comparison summary in CSV and XLSX with context and exact amounts', async () => {
+  const comparisons = calculate(plan('base'), plan('other', '2027-02-01', 3, 0.2));
+  const rows = comparisonSummaryRows('base', comparisons);
+  const csv = Papa.parse<Record<string, string>>(csvString(rows), { header: true }).data;
+  const book = new Excel.Workbook();
+  await book.xlsx.load(
+    (await buildForecastWorkbook(
+      comparisons[0]!.scenario,
+      comparisons[0]!.forecast,
+      comparisons,
+    )) as any,
+  );
+  const sheet = book.getWorksheet('Comparison summary')!;
+  const headers = sheet.getRow(1).values as string[];
+  rows.forEach((row, index) => {
+    for (const [key, value] of Object.entries(row)) {
+      expect(String(sheet.getRow(index + 2).getCell(headers.indexOf(key)).value ?? '')).toBe(
+        csv[index]![key],
+      );
+      expect(sheet.getRow(index + 2).getCell(headers.indexOf(key)).value).toBe(value);
+    }
+  });
+  expect(book.getWorksheet('Comparison delivery')).toBeDefined();
+  expect(book.getWorksheet('Comparison')).toBeDefined();
+});
+
+it('rejects a missing active scenario and keeps formula-like names escaped in CSV', () => {
+  const scenario = { ...plan('base'), name: '=SUM(1,2)' };
+  const comparisons = calculate(scenario);
+  expect(() => compareScenarios('missing', comparisons)).toThrow('active scenario is missing');
+  const csv = Papa.parse<Record<string, string>>(
+    csvString(comparisonSummaryRows('base', comparisons)),
+    { header: true },
+  ).data;
+  expect(csv[0]!.Scenario).toBe("'=SUM(1,2)");
+});
+
+it('reconciles monthly cost detail to scoped reports and preserves unknown values and source identities', () => {
+  const scenario = plan('costs', '2027-01-01', 2, 1000);
+  scenario.inputs.expenses[0]!.currency = 'CAD';
+  scenario.inputs.assumptions.fx = { '2027-01': { CAD: 0.75 } };
+  scenario.inputs.teams = [
+    { id: 't', name: 'Team', description: '', color: '#123456', availability: 1, archived: false },
+  ];
+  scenario.inputs.positions = [
+    { ...newPosition('t', '2027-01-01'), id: 'tools', name: 'Engineer', annualSalary: 120000 },
+    { ...newPosition('t', '2027-01-01'), id: 'unknown', annualSalary: null },
+  ];
+  const forecast = calculateScenarioForecast(scenario);
+  for (const team of ['all', 't', 'shared']) {
+    const rows = costDetailRows(scenario, forecast, team);
+    const total = rows.reduce((sum, row) => sum.add(row['Known expense USD'] ?? 0), new Decimal(0));
+    expect(total.toNumber()).toBe(financialPeriods(forecast, 'quarter', team)[0]!.total);
+    expect(rows.every((row) => row['Team scope ID'] === team)).toBe(true);
+    expect(JSON.parse(rows[0]!['Assumptions JSON'])).toEqual(scenario.inputs.assumptions);
+    expect(rows.slice(1).every((row) => row['Assumptions JSON'] === '')).toBe(true);
+  }
+  const rows = costDetailRows(scenario, forecast);
+  expect(rows.filter((row) => row['Source ID'] === 'tools').map((row) => row.Source)).toEqual(
+    expect.arrayContaining(['Engineer', 'Tools']),
+  );
+  const unknown = rows.filter((row) => row['Known expense USD'] === null);
+  expect(unknown).toHaveLength(3);
+  expect(unknown.every((row) => row.Complete === 'No')).toBe(true);
+  const csv = Papa.parse<Record<string, string>>(csvString(rows), { header: true }).data;
+  expect(
+    csv.filter((row) => row.Complete === 'No').every((row) => row['Known expense USD'] === ''),
+  ).toBe(true);
+});

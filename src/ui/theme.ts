@@ -1,0 +1,98 @@
+import { StyleSheet } from 'react-native';
+export const colors = {
+  bg: '#F7F8F4',
+  sidebar: '#F0F2EB',
+  white: '#FFFFFF',
+  ink: '#243D35',
+  text: '#33493F',
+  muted: '#78847B',
+  faint: '#A3ADA4',
+  line: '#E3E8DF',
+  accent: '#2D6753',
+  light: '#E6EFE6',
+  lime: '#D7E9AE',
+  amber: '#936D35',
+  amberBg: '#FBF3E5',
+  red: '#A34D43',
+  redBg: '#F9ECE8',
+  blue: '#7898BD',
+};
+export const styles = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
+  card: {
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 14,
+    padding: 24,
+  },
+  title: { fontFamily: 'Manrope_700Bold', fontSize: 30, letterSpacing: -1, color: colors.ink },
+  subtitle: { fontSize: 14, color: colors.muted, lineHeight: 22 },
+  label: { fontFamily: 'DMSans_600SemiBold', fontSize: 12, color: colors.text, marginBottom: 7 },
+  input: {
+    fontFamily: 'DMSans_400Regular',
+    fontSize: 14,
+    color: colors.ink,
+    backgroundColor: '#FFF',
+    borderWidth: 1,
+    borderColor: '#D7DED3',
+    borderRadius: 7,
+    minHeight: 42,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  sectionTitle: {
+    fontFamily: 'Manrope_700Bold',
+    fontSize: 17,
+    color: colors.ink,
+    letterSpacing: -0.4,
+  },
+  caption: { fontSize: 12, color: colors.muted, lineHeight: 18 },
+  tableHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 43,
+    borderBottomWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: '#F8FAF6',
+    paddingHorizontal: 18,
+  },
+  tableRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 64,
+    borderBottomWidth: 1,
+    borderColor: '#EDF0EA',
+    paddingHorizontal: 18,
+    gap: 12,
+  },
+  chip: {
+    borderRadius: 6,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    backgroundColor: colors.light,
+  },
+  error: {
+    backgroundColor: colors.redBg,
+    padding: 15,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#EACCC4',
+  },
+});
+export const money = (amount: number, compact = false) =>
+  new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    maximumFractionDigits: 0,
+    ...(compact ? { notation: 'compact' as const, maximumFractionDigits: 1 } : {}),
+  }).format(amount);
+export const number = (n: number) =>
+  new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 }).format(n);
+export const monthLabel = (month: string, short = false) =>
+  new Date(`${month}-15T12:00:00Z`).toLocaleDateString('en-US', {
+    month: 'short',
+    ...(short ? {} : { year: '2-digit' }),
+    timeZone: 'UTC',
+  });

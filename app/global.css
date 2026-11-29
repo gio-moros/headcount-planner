@@ -1,0 +1,37 @@
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background: #f7f8f4;
+}
+body {
+  -webkit-font-smoothing: antialiased;
+}
+* {
+  box-sizing: border-box;
+}
+:focus-visible {
+  outline: 2px solid #347968;
+  outline-offset: 3px;
+}
+select:focus {
+  outline: 2px solid #347968;
+  outline-offset: 2px;
+}
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-thumb {
+  background: #d3dccd;
+  border-radius: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    scroll-behavior: auto !important;
+  }
+}
