@@ -59,7 +59,7 @@ GitHub Actions now executes both browser suites in isolated runners. The [initia
 
 ## CI contract
 
-[Verify planner](../.github/workflows/verify.yml) runs on pushes, pull requests and manual dispatch:
+[Verify planner](../.github/workflows/verify.yml) runs on pushes to main, pull requests and manual dispatch. Feature branches run through their pull request to avoid duplicate full backend/browser runs:
 
 | Check                       | Required behavior                                                                                                      |
 | --------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
