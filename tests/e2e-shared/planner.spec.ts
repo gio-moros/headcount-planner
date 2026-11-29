@@ -17,8 +17,15 @@ const test = base.extend<{ shared: Awaited<ReturnType<typeof createSharedBrowser
   },
 });
 const appOrigin = 'http://127.0.0.1:4173';
-const navigate = (page: Page, name: string) =>
-  page.getByRole('link', { name, exact: true }).click();
+async function navigate(page: Page, name: string) {
+  const link = page.getByRole('link', { name, exact: true });
+  const href = await link.getAttribute('href');
+  if (!href) throw new Error(`Navigation link ${name} has no destination.`);
+  const destination = new URL(href, page.url()).href;
+  await link.click();
+  // Expo navigation commits asynchronously; a subsequent reload must use the destination URL.
+  await expect(page).toHaveURL(destination);
+}
 const fill = (page: Page, name: string, value: string) =>
   page.getByRole('textbox', { name, exact: true }).fill(value);
 async function save(page: Page, name = 'Save changes') {
@@ -179,6 +186,7 @@ test('shared sign-in, staffing, financial exports, conflicts, snapshots and view
   await save(page, 'Create snapshot');
   const snapshotId = await selector.inputValue();
   await navigate(page, 'Teams & positions');
+  await expect(page.getByRole('button', { name: 'Add position', exact: true })).toBeDisabled();
   await page.reload();
   await expect(selector).toHaveValue(snapshotId);
   await expect(page.getByRole('button', { name: 'Add position', exact: true })).toBeDisabled();

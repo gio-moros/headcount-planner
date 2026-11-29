@@ -55,7 +55,7 @@ npm run test:e2e:shared
 
 Both configurations use port 4173. Run them sequentially, and stop an old preview before testing a different checkout. In CI, Playwright must start its own server; locally it can reuse a running one. Shared fixtures use administrative access only in the Node test process and remove their own temporary users/workspaces. No production credentials are required.
 
-The current shared journey and expanded demo keyboard journey have been typechecked and discovered but have not been executed during the latest local verification. See [release evidence](production-readiness.md). Before release, record actual browser results and manually review desktop/compact layouts, keyboard-only navigation, readable financial tables, loading/error/retry states and assistive labels.
+GitHub Actions now executes both browser suites in isolated runners. The [initial run](https://github.com/gio-moros/headcount-planner/actions/runs/46323068285) passed all six demo journeys and exposed a shared-test race: reloading immediately after a client-side link click could reload the previous route. The navigation helper now waits for the destination URL and asserts snapshot controls before and after reload. Inspect the [latest workflow result](https://github.com/gio-moros/headcount-planner/actions/workflows/verify.yml) for the current commit; an earlier successful run does not certify a changed commit. Before release, also manually review desktop/compact layouts, keyboard-only navigation, readable financial tables, loading/error/retry states and assistive labels on the deployed origin.
 
 ## CI contract
 
