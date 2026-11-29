@@ -17,8 +17,19 @@ const test = base.extend<{ shared: Awaited<ReturnType<typeof createSharedBrowser
   },
 });
 const appOrigin = 'http://127.0.0.1:4173';
-const navigate = (page: Page, name: string) =>
-  page.getByRole('link', { name, exact: true }).click();
+const destinations = {
+  Settings: '/settings',
+  'Teams & positions': '/teams',
+  'Financial forecast': '/forecast',
+  Projects: '/projects',
+  Scenarios: '/scenarios',
+  'Hiring plan': '/hiring',
+} as const;
+async function navigate(page: Page, name: keyof typeof destinations) {
+  await page.getByRole('link', { name, exact: true }).click();
+  // Expo navigation commits asynchronously; a subsequent reload must use the destination URL.
+  await expect(page).toHaveURL(new URL(destinations[name], appOrigin).href);
+}
 const fill = (page: Page, name: string, value: string) =>
   page.getByRole('textbox', { name, exact: true }).fill(value);
 async function save(page: Page, name = 'Save changes') {
@@ -179,6 +190,7 @@ test('shared sign-in, staffing, financial exports, conflicts, snapshots and view
   await save(page, 'Create snapshot');
   const snapshotId = await selector.inputValue();
   await navigate(page, 'Teams & positions');
+  await expect(page.getByRole('button', { name: 'Add position', exact: true })).toBeDisabled();
   await page.reload();
   await expect(selector).toHaveValue(snapshotId);
   await expect(page.getByRole('button', { name: 'Add position', exact: true })).toBeDisabled();

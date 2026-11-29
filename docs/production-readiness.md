@@ -2,7 +2,7 @@
 
 Last local verification: 2026-11-29. This is an engineering expense planning application. Local verification does not certify a hosted production deployment or accounting compliance.
 
-The user's primary outcome is to find planning efficiencies and inefficiencies. Efficiency & tradeoffs now exposes scoped capacity use, spare capacity, reserved time, associated known costs, delivery/milestone constraints, and business-unit/theme investment. It links findings to allocation review and a scoped what-if preview. Pure calculation tests and React Native Web component tests cover reconciliation, risk timing, missing data, filters, CSV export and what-if preselection. Current live-browser verification remains outstanding.
+The user's primary outcome is to find planning efficiencies and inefficiencies. Efficiency & tradeoffs now exposes scoped capacity use, spare capacity, reserved time, associated known costs, delivery/milestone constraints, and business-unit/theme investment. It links findings to allocation review and a scoped what-if preview. Pure calculation tests and React Native Web component tests cover reconciliation, risk timing, missing data, filters, CSV export and what-if preselection. GitHub Actions executes the demo and shared browser suites; manual visual review and hosted verification remain separate gates.
 
 ## Repository release controls
 
@@ -11,6 +11,10 @@ The repository now includes a focused README and guides for local setup, archite
 Local verification on Node.js 24 passed formatting, documentation file-link/script checks, generated schema comparison, TypeScript, the 307-test suite and web export. Domain V8 coverage is 94.81% statements, 88.99% branches, 98.02% functions and 96.10% lines; regression thresholds are enforced. The 54-test real Supabase suite and isolated recovery drill also passed. Workflow YAML passed actionlint.
 
 CI separates quality, domain coverage, demo browser and shared-backend/recovery checks behind a required aggregate result. It includes CodeQL, pull-request dependency review and weekly Dependabot updates. Workflow files define these checks; successful GitHub execution and active branch/security settings still need verification. See [testing](testing.md) for commands/artifacts and the [release checklist](release-checklist.md) for hosted acceptance. No current browser or hosted-deployment success is inferred from these local results.
+
+## GitHub execution evidence
+
+The [first published verification run](https://github.com/gio-moros/headcount-planner/actions/runs/46323068285) passed quality, domain coverage, all six demo browser journeys, the 54-test Supabase integration suite and the recovery drill with its hidden JSON artifact. [CodeQL](https://github.com/gio-moros/headcount-planner/actions/runs/46323068333) completed successfully with no open findings reported at verification. The shared browser journey initially failed when an immediate reload raced Expo navigation; its helper now waits for the destination URL and checks read-only controls on both sides of the reload. The aggregate gate correctly failed that initial run. Consult the [latest checks](https://github.com/gio-moros/headcount-planner/actions/workflows/verify.yml) for the current commit and the [test guide](testing.md) for coverage boundaries. Historical local-only statements below describe the initial verification, not a substitute for current CI results.
 
 ## Financial model review
 
