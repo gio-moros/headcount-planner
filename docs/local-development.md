@@ -1,5 +1,7 @@
 # Local development
 
+For a containerized app with live refresh and no host Node requirement, follow [Docker development](docker-development.md).
+
 ## Prerequisites
 
 Use Node.js 24 (see [`.nvmrc`](../.nvmrc)), npm, and `npm ci`. The shared backend also requires Docker or OrbStack and the Supabase CLI; CI pins CLI 2.121.0. No hosted account is needed for local tests.

@@ -8,9 +8,11 @@ The user's primary outcome is to find planning efficiencies and inefficiencies. 
 
 The repository now includes a focused README and guides for local setup, architecture, calculation semantics, testing, deployment, operations, recovery and release acceptance. Contributor/security policies, a changelog, ownership and issue/PR templates accompany the code. Private vulnerability reporting is enabled on GitHub.
 
-Local verification on Node.js 24 passed formatting, documentation file-link/script checks, generated schema comparison, TypeScript, the 307-test suite and web export. Domain V8 coverage is 94.81% statements, 88.99% branches, 98.02% functions and 96.10% lines; regression thresholds are enforced. The 54-test real Supabase suite and isolated recovery drill also passed. Workflow YAML passed actionlint.
+Local verification on Node.js 24 passed formatting, documentation file-link/script checks, generated schema comparison, TypeScript, the 324-test suite and web export. Domain V8 coverage is 95.01% statements, 89.05% branches, 98.05% functions and 96.27% lines; regression thresholds are enforced. The 55-test real Supabase suite and isolated recovery drill also passed. Workflow YAML passed actionlint.
 
-CI separates quality, domain coverage, demo browser and shared-backend/recovery checks behind a required aggregate result. It includes CodeQL, pull-request dependency review and weekly Dependabot updates. Workflow files define these checks; successful GitHub execution and active branch/security settings still need verification. See [testing](testing.md) for commands/artifacts and the [release checklist](release-checklist.md) for hosted acceptance. No current browser or hosted-deployment success is inferred from these local results.
+CI separates quality, domain coverage, demo browser, shared-backend/recovery, performance contracts and Docker checks behind a required aggregate result. It includes CodeQL, pull-request dependency review and weekly Dependabot updates. Pre-audit main passed all checks; protected main requires Release checks, CodeQL and Dependency review. This audit adds performance and Docker jobs that must pass on its PR. See [testing](testing.md) for commands/artifacts and the [release checklist](release-checklist.md) for hosted acceptance. No current browser or hosted-deployment success is inferred from these local results.
+
+See the [current system audit](system-audit.md) for measured optimizations, Docker development, current verification boundaries and the prioritized pending-work list.
 
 ## GitHub execution evidence
 

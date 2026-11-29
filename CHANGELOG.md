@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Added a non-root Docker development environment with live refresh, isolated dependencies, safe local Supabase setup and documented lifecycle commands.
+- Indexed effective position terms, calendars and cost attribution; preserved complete outputs for all three calculation versions while substantially reducing large-portfolio calculation time.
+- Added deterministic financial/capacity reconciliation cases, a 36-team real-backend concurrency case, 36-team browser/export coverage, Docker browser checks and versioned performance regression gates.
+- Recorded the current system audit and remaining hosted release/scale requirements.
+
 - Added setup, architecture, financial model, testing, deployment, operations, release and contributor documentation.
 - Added domain coverage regression thresholds and local documentation checks.
 - Split CI into quality, coverage, demo browser and shared Supabase checks, with a required aggregate result and recovery artifacts.

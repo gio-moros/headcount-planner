@@ -199,24 +199,35 @@ export interface AttributionLine {
 export function attributeCosts(s: ScenarioInputs, f: Forecast): AttributionLine[] {
   const result: AttributionLine[] = [];
   const labor = new Set(['Salary', 'Bonus', 'Employer contributions', 'Benefits', 'Contractors']);
+  const resourceKey = (month: string, position: string, team: string | null) =>
+    JSON.stringify([month, position, team]);
+  const expenses = new Map(s.expenses.map((expense) => [expense.id, expense]));
+  const capacity = new Map<string, Forecast['resourceCapacity'][number]>();
+  for (const row of f.resourceCapacity) {
+    const key = resourceKey(row.month, row.positionId, row.teamId);
+    if (!capacity.has(key)) capacity.set(key, row);
+  }
+  const contributions = new Map<string, Forecast['resourceUsage']>();
+  for (const row of f.resourceUsage) {
+    const key = resourceKey(row.month, row.positionId, row.teamId);
+    const rows = contributions.get(key) ?? [];
+    rows.push(row);
+    contributions.set(key, rows);
+  }
   for (const line of f.costLines) {
-    const expense =
-      line.sourceType === 'expense' ? s.expenses.find((e) => e.id === line.sourceId) : undefined;
+    const expense = line.sourceType === 'expense' ? expenses.get(line.sourceId) : undefined;
     const base = { month: line.month, teamId: line.teamId, complete: line.usd !== null };
     if (expense?.projectId) {
       result.push({ ...base, projectId: expense.projectId, bucket: 'project', usd: line.usd ?? 0 });
       continue;
     }
-    const cap = f.resourceCapacity.find(
-      (c) => c.month === line.month && c.positionId === line.sourceId && c.teamId === line.teamId,
-    );
+    const key = resourceKey(line.month, line.sourceId, line.teamId);
+    const cap = capacity.get(key);
     if (line.sourceType !== 'position' || !labor.has(line.category) || !cap?.paidPersonWeeks) {
       result.push({ ...base, projectId: null, bucket: 'overhead', usd: line.usd ?? 0 });
       continue;
     }
-    const usage = f.resourceUsage.filter(
-      (u) => u.month === line.month && u.positionId === line.sourceId && u.teamId === line.teamId,
-    );
+    const usage = contributions.get(key) ?? [];
     const total = new Decimal(line.usd ?? 0);
     const totalUsed = usage.reduce((n, u) => n + u.personWeeks, 0);
     const denominator = Math.max(cap.paidPersonWeeks, totalUsed, cap.personWeeks);
@@ -243,8 +254,14 @@ export function attributeCosts(s: ScenarioInputs, f: Forecast): AttributionLine[
 }
 export function projectEconomics(s: ScenarioInputs, f: Forecast) {
   const lines = attributeCosts(s, f);
+  const byProject = new Map<string | null, AttributionLine[]>();
+  for (const line of lines) {
+    const rows = byProject.get(line.projectId) ?? [];
+    rows.push(line);
+    byProject.set(line.projectId, rows);
+  }
   return s.projects.map((project) => {
-    const selected = lines.filter((l) => l.projectId === project.id);
+    const selected = byProject.get(project.id) ?? [];
     const cost = selected.reduce((n, l) => n.add(l.usd), new Decimal(0)).toNumber();
     return {
       project,

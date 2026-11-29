@@ -2,6 +2,16 @@
 
 Forma helps engineering and finance leaders plan team capacity, project delivery, hiring, and engineering expense. It is a desktop-first React Native / Expo web application with a fictional local demo and authenticated Supabase workspaces.
 
+## Run with Docker
+
+With Docker running and Supabase CLI 2.121.0 installed:
+
+```sh
+./scripts/docker-dev.sh
+```
+
+Open `http://localhost:8081`. The app runs in a non-root Node 24 container with live refresh; Supabase runs in its local Docker stack. Use `./scripts/docker-dev.sh demo` without a backend, or `./scripts/docker-dev.sh check` to verify inside Docker. See [Docker development](docs/docker-development.md) for setup, persistent data and troubleshooting.
+
 ## Run locally
 
 Use Node.js 24 and npm. In a fresh checkout:
@@ -52,23 +62,23 @@ All workspace members can see compensation. Availability changes delivery capaci
 
 ## Documentation
 
-| Need                                                   | Guide                                                                                                  |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
-| Start and troubleshoot development                     | [Local setup](docs/local-development.md)                                                               |
-| Use the planning workflows                             | [User guide](docs/user-guide.md)                                                                       |
-| Understand formulas, rounding, and historical versions | [Financial model](docs/financial-model.md)                                                             |
-| Understand storage, permissions, and save flows        | [Architecture](docs/architecture.md)                                                                   |
-| Run tests and interpret CI evidence                    | [Testing and CI](docs/testing.md)                                                                      |
-| Deploy, migrate, and roll back                         | [Deployment guide](docs/deployment.md)                                                                 |
-| Prepare a release and capture approvals                | [Release checklist](docs/release-checklist.md)                                                         |
-| Diagnose incidents                                     | [Operations runbook](docs/operations.md)                                                               |
-| Verify backup restoration                              | [Recovery](docs/recovery.md)                                                                           |
-| Check implemented scope and verification limits        | [Release evidence](docs/production-readiness.md), [implementation audit](docs/implementation-audit.md) |
-| Contribute or report a vulnerability                   | [Contributing](CONTRIBUTING.md), [security policy](SECURITY.md)                                        |
-| Review changes                                         | [Changelog](CHANGELOG.md)                                                                              |
+| Need                                                   | Guide                                                                                                                               |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Start and troubleshoot development                     | [Local setup](docs/local-development.md), [Docker](docs/docker-development.md)                                                      |
+| Use the planning workflows                             | [User guide](docs/user-guide.md)                                                                                                    |
+| Understand formulas, rounding, and historical versions | [Financial model](docs/financial-model.md)                                                                                          |
+| Understand storage, permissions, and save flows        | [Architecture](docs/architecture.md)                                                                                                |
+| Run tests and interpret CI evidence                    | [Testing and CI](docs/testing.md)                                                                                                   |
+| Deploy, migrate, and roll back                         | [Deployment guide](docs/deployment.md)                                                                                              |
+| Prepare a release and capture approvals                | [Release checklist](docs/release-checklist.md)                                                                                      |
+| Diagnose incidents                                     | [Operations runbook](docs/operations.md)                                                                                            |
+| Verify backup restoration                              | [Recovery](docs/recovery.md)                                                                                                        |
+| Check implemented scope and verification limits        | [System audit](docs/system-audit.md), [release evidence](docs/production-readiness.md), [scope audit](docs/implementation-audit.md) |
+| Contribute or report a vulnerability                   | [Contributing](CONTRIBUTING.md), [security policy](SECURITY.md)                                                                     |
+| Review changes                                         | [Changelog](CHANGELOG.md)                                                                                                           |
 
 ## Release status and ownership
 
-The repository includes release checks; a hosted production deployment is not yet certified. Current browser journeys, production email/redirects, hosted permissions, monitoring, and hosted restore evidence must pass the [release checklist](docs/release-checklist.md). Passing local tests alone does not close those gates.
+The repository includes release checks; a hosted production deployment is not yet certified. Browser acceptance on the deployed origin, production email/redirects, hosted permissions, monitoring, and hosted restore evidence must pass the [release checklist](docs/release-checklist.md). Passing local tests alone does not close those gates.
 
 Repository owner: [gio-moros](https://github.com/gio-moros). Each deployment must name its operational and finance owners in its release record. No open-source license has been selected; public repository visibility alone does not grant a reuse license.

@@ -22,6 +22,28 @@ export function capacityFactorOn(inputs: ScenarioInputs, positionId: string, day
     )?.factor ?? 1
   );
 }
+/** Preserve first-match semantics while avoiding whole-portfolio scans per position/day. */
+export function createCapacityCalendar(inputs: ScenarioInputs) {
+  const teams = new Map(inputs.teams.map((team) => [team.id, team.availability]));
+  const availability = new Map<string, number>();
+  for (const row of inputs.teamAvailability ?? []) {
+    const key = JSON.stringify([row.teamId, row.month]);
+    if (!availability.has(key)) availability.set(key, row.availability);
+  }
+  const exceptions = new Map<string, NonNullable<ScenarioInputs['capacityExceptions']>>();
+  for (const row of inputs.capacityExceptions ?? []) {
+    const rows = exceptions.get(row.positionId) ?? [];
+    rows.push(row);
+    exceptions.set(row.positionId, rows);
+  }
+  return {
+    availability: (teamId: string, day: string) =>
+      availability.get(JSON.stringify([teamId, monthOf(day)])) ?? teams.get(teamId)!,
+    factor: (positionId: string, day: string) =>
+      exceptions.get(positionId)?.find((row) => row.startDate <= day && row.endDate >= day)
+        ?.factor ?? 1,
+  };
+}
 /** One daily simulation across the portfolio. Handoffs release the next day, never retroactively. */
 export function simulatePortfolio(
   inputs: ScenarioInputs,
@@ -29,6 +51,7 @@ export function simulatePortfolio(
   dailyResources: Map<string, DailyResource[][]>,
   additional: Record<string, number> = {},
   record = false,
+  calendar = createCapacityCalendar(inputs),
 ) {
   const a = inputs.assumptions;
   const end = addMonths(a.startDate, a.horizonMonths);
@@ -226,7 +249,7 @@ export function simulatePortfolio(
       let extra =
         day >= earliestStart
           ? ((additional[teamId] ?? 0) *
-              availabilityOn(inputs, teamId, day) *
+              calendar.availability(teamId, day) *
               rampOn(earliestStart, day, a.rampDays)) /
             5
           : 0;

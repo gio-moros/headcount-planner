@@ -22,19 +22,14 @@ import type {
   Scenario,
   StaffingGap,
 } from './types';
-import { activeOn, positionOnDay, rampOn } from './positions';
+import { activeOn, createPositionResolver, rampOn } from './positions';
 import {
   ENGINE_VERSION,
   LEGACY_ENGINE_VERSION,
   inputsForEngine,
   scenarioEngineVersion,
 } from './versions';
-import {
-  simulatePortfolio,
-  availabilityOn,
-  capacityFactorOn,
-  type DailyResource,
-} from './scheduling';
+import { simulatePortfolio, createCapacityCalendar, type DailyResource } from './scheduling';
 import { summarizeMilestones } from './projectPlanning';
 export { activeOn, positionOnDay, rampOn } from './positions';
 
@@ -49,6 +44,8 @@ export function calculateForecast(
   const version = options.version ?? ENGINE_VERSION;
   inputs = inputsForEngine(inputs, version);
   const { assumptions: a } = inputs;
+  const positionAt = createPositionResolver(inputs);
+  const calendar = createCapacityCalendar(inputs);
   const end = addMonths(a.startDate, a.horizonMonths);
   const days = [...eachDay(a.startDate, end)];
   const months = monthsFor(a.startDate, a.horizonMonths);
@@ -143,7 +140,7 @@ export function calculateForecast(
     const monthEnd = monthOf(addDays(day, 1)) !== month;
     for (const original of inputs.positions) {
       if (!activeOn(original, day)) continue;
-      const p = positionOnDay(original, day, inputs);
+      const p = positionAt(original, day);
       const team = teamMap.get(p.teamId)!;
       const cap = capacityMap.get(`${month}:${p.teamId}`)!;
       if (monthEnd) {
@@ -153,8 +150,8 @@ export function calculateForecast(
       if (working) {
         const contribution =
           (p.fte *
-            availabilityOn(inputs, team.id, day) *
-            capacityFactorOn(inputs, p.id, day) *
+            calendar.availability(team.id, day) *
+            calendar.factor(p.id, day) *
             rampOn(p.startDate, day, p.rampDays)) /
           5;
         dailyResources
@@ -268,7 +265,7 @@ export function calculateForecast(
   const staffingGaps: StaffingGap[] = [];
   const checkpoints: MilestoneTeamForecast[] = [];
   const earliestStart = addDays(a.statusDate ?? a.startDate, a.hiringLeadDays);
-  const portfolio = simulatePortfolio(inputs, days, dailyResources, {}, true);
+  const portfolio = simulatePortfolio(inputs, days, dailyResources, {}, true, calendar);
   for (const team of inputs.teams) {
     const simulation = portfolio.get(team.id)!;
     const base = simulation.delivery;
@@ -301,6 +298,8 @@ export function calculateForecast(
           days,
           dailyResources,
           { [team.id]: fte },
+          false,
+          calendar,
         ).get(team.id)!,
       );
     for (const [month, used] of simulation.usedByMonth)
@@ -357,7 +356,7 @@ export function calculateForecast(
       continue;
     }
     if (
-      !days.some((day) => day >= earliestStart && availabilityOn(inputs, team.id, day) > 0) ||
+      !days.some((day) => day >= earliestStart && calendar.availability(team.id, day) > 0) ||
       due(baseTargets).some((r) => !r.onTime && r.deadline < earliestStart)
     ) {
       staffingGaps.push({
@@ -366,9 +365,7 @@ export function calculateForecast(
         roundedHires: null,
         earliestStart,
         feasible: false,
-        reason: !days.some(
-          (day) => day >= earliestStart && availabilityOn(inputs, team.id, day) > 0,
-        )
+        reason: !days.some((day) => day >= earliestStart && calendar.availability(team.id, day) > 0)
           ? 'Team has no project availability.'
           : 'A missed deadline falls before new hires can start.',
       });

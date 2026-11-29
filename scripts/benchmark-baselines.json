@@ -1,0 +1,39 @@
+{
+  "recordedFrom": "647de0a before indexing changes; deterministic synthetic inputs",
+  "forecasts": {
+    "standard": {
+      "2.0.0": "faa547dc25d65a700f8f534c6d484a430d49d49140400257fb5ff723b7772bee",
+      "2.0.1": "469f9ac4654466b98dd9cae1d626bc8128145d8c092619d14755a2b8326fd721",
+      "2.1.0": "ac7bf0b2d66edf5fc4b758d2be4cefa67c72ff59365662de66fabfe9458f0caa"
+    },
+    "pressure": {
+      "2.0.0": "5409c63d578e43a6b9f73c8895efc548bfba81f16ecd502f35db8e181808d04a",
+      "2.0.1": "e4765e952a8927ea206ff9097dc0ea165e14c67574d22825b79124c1a0149d15",
+      "2.1.0": "36c430d18dd28919d5a714795f90a7822ca25ad9bb3c4e4deec93359153da833"
+    },
+    "complex": {
+      "2.0.0": "693de2b71c3e914dd78c98d6eaa1d12cf0da18119cd7e4ee6e8a62cbe65ad2ba",
+      "2.0.1": "5b999a30336bcabaeee1690f6ccf21138afe602c9338e2b07126c6fafcabb065",
+      "2.1.0": "9ac6b270291cf9949f1a30c33a2439d2832d2c0632325fca340528bf9ef0b4e3"
+    },
+    "large": {
+      "2.0.0": "c7920d61b980b3d2327b0968aa95eca95cfccbd68f2c1ecb0725fd5023ff629b",
+      "2.0.1": "99bf3784955d08bff9a0d79d15c716d799945e651a8d5f6c682762ff9a978470",
+      "2.1.0": "2dc0b556b85db8bc4ebd69f8a89d1426aaa924475c773e978bf0d0faf72a8802"
+    }
+  },
+  "reports": {
+    "36": {
+      "attribution": "86fc9ad8653177fa6d43dbc04b67f56ed74cf67f76f81fceba049425c65406ea",
+      "economics": "351ca6c3ac344e169f8e908067272140dd5d47a58f4bd7cb0723bc322e2857ba",
+      "efficiency": "8eae5b73c129c6f220d293caead7be8b7b94e8087a392e215f90b2a9a7d90a68",
+      "periods": "43d51f1408d1422b2a17dd2e4896b4c3b0f7ef0589067d5780be643d0c268a14"
+    },
+    "100": {
+      "attribution": "3a4108e0d786cd00d8b8ee77e750500fbb9b62496e8653c9b7a29a63c8db2f15",
+      "economics": "404f59101f5b3ee3a40160d4e59d0ca35382e40094cb62a5b22db2fd6082b0e7",
+      "efficiency": "7c0fadde7f6ddb192e11be8fa6228f89ab5f63e4cb7997588faef67938a7c8a8",
+      "periods": "1d56c95217a96914d29f870ecd8f382a6d4a4696ce58796056bf7f04edb4d80a"
+    }
+  }
+}
