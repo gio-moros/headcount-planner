@@ -17,14 +17,18 @@ const test = base.extend<{ shared: Awaited<ReturnType<typeof createSharedBrowser
   },
 });
 const appOrigin = 'http://127.0.0.1:4173';
-async function navigate(page: Page, name: string) {
-  const link = page.getByRole('link', { name, exact: true });
-  const href = await link.getAttribute('href');
-  if (!href) throw new Error(`Navigation link ${name} has no destination.`);
-  const destination = new URL(href, page.url()).href;
-  await link.click();
+const destinations = {
+  Settings: '/settings',
+  'Teams & positions': '/teams',
+  'Financial forecast': '/forecast',
+  Projects: '/projects',
+  Scenarios: '/scenarios',
+  'Hiring plan': '/hiring',
+} as const;
+async function navigate(page: Page, name: keyof typeof destinations) {
+  await page.getByRole('link', { name, exact: true }).click();
   // Expo navigation commits asynchronously; a subsequent reload must use the destination URL.
-  await expect(page).toHaveURL(destination);
+  await expect(page).toHaveURL(new URL(destinations[name], appOrigin).href);
 }
 const fill = (page: Page, name: string, value: string) =>
   page.getByRole('textbox', { name, exact: true }).fill(value);
