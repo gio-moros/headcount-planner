@@ -22,6 +22,8 @@ This explicitly clears only the Docker public backend settings. Switching modes 
 
 ## Edit and check
 
+The container disables Expo’s automatic TypeScript setup to preserve the committed configuration and declarations; TypeScript is checked explicitly by `check`.
+
 Edit files on the host; the repository is mounted at `/workspace`. Expo refreshes source changes. Linux dependencies live in a named volume separate from host `node_modules`. The wrapper matches the non-root container UID/GID to your host identity; do not run it with `sudo`.
 
 ```sh
