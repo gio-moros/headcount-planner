@@ -1,0 +1,91 @@
+import { createHash } from 'node:crypto';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { performance } from 'node:perf_hooks';
+import { cpus } from 'node:os';
+import { calculateForecast } from '../src/domain/forecast';
+import { attributeCosts, projectEconomics } from '../src/domain/planning';
+import { efficiencyReport } from '../src/domain/efficiency';
+import { financialPeriods } from '../src/domain/financialPeriods';
+import { validateInputs } from '../src/domain/validation';
+import { benchmarkFixture } from './benchmark-fixture';
+import baselines from './benchmark-baselines.json';
+
+const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const cases = {
+  standard: { options: {}, budgetMs: 6000 },
+  pressure: { options: { pressure: true }, budgetMs: 12000 },
+  complex: { options: { complex: true }, budgetMs: 8000 },
+  large: { options: { complex: true, teams: 100 }, budgetMs: 25000 },
+};
+const records: Record<string, unknown>[] = [];
+const failures: string[] = [];
+for (const [name, spec] of Object.entries(cases)) {
+  const inputs = benchmarkFixture(spec.options);
+  const invalid = validateInputs(inputs);
+  if (invalid.length) throw new Error(`Invalid benchmark fixture: ${invalid.join('; ')}`);
+  for (const version of ['2.0.0', '2.0.1', '2.1.0'] as const) {
+    const started = performance.now();
+    const forecast = calculateForecast(inputs, { version });
+    const elapsedMs = Math.round(performance.now() - started);
+    const forecastHash = hash(forecast);
+    const expected = baselines.forecasts[name as keyof typeof baselines.forecasts][version];
+    if (forecastHash !== expected)
+      failures.push(`${name}/${version}: forecast differs from the pre-optimization contract`);
+    if (elapsedMs > spec.budgetMs)
+      failures.push(
+        `${name}/${version}: ${elapsedMs}ms exceeds the ${spec.budgetMs}ms regression ceiling`,
+      );
+    records.push({
+      case: name,
+      version,
+      teams: inputs.teams.length,
+      positions: inputs.positions.length,
+      elapsedMs,
+      budgetMs: spec.budgetMs,
+      forecastHash,
+      contractMatches: forecastHash === expected,
+    });
+    if (version === '2.1.0' && (name === 'complex' || name === 'large')) {
+      const size = name === 'large' ? '100' : '36';
+      for (const [report, calculate] of [
+        ['attribution', () => attributeCosts(inputs, forecast)],
+        ['economics', () => projectEconomics(inputs, forecast)],
+        ['efficiency', () => efficiencyReport(inputs, forecast, '2027-01', '2028-12')],
+        ['periods', () => financialPeriods(forecast, 'quarter')],
+      ] as const) {
+        const began = performance.now();
+        const reportHash = hash(calculate());
+        const duration = Math.round(performance.now() - began);
+        const expectedReport = baselines.reports[size][report];
+        if (reportHash !== expectedReport)
+          failures.push(`${size}/${report}: report differs from the pre-optimization contract`);
+        const budgetMs = 5000;
+        if (duration > budgetMs)
+          failures.push(
+            `${size}/${report}: ${duration}ms exceeds the ${budgetMs}ms regression ceiling`,
+          );
+        records.push({
+          case: name,
+          report,
+          elapsedMs: duration,
+          budgetMs,
+          contractMatches: reportHash === expectedReport,
+          hash: reportHash,
+        });
+      }
+    }
+  }
+}
+const evidence = {
+  node: process.version,
+  platform: process.platform,
+  arch: process.arch,
+  cpu: cpus()[0]?.model,
+  records,
+  failures,
+  note: 'Node calculations and report derivation only. Ceilings detect regressions; they are not browser latency or hosted service guarantees.',
+};
+mkdirSync('test-results', { recursive: true });
+writeFileSync('test-results/performance.json', JSON.stringify(evidence, null, 2) + '\n');
+console.log(JSON.stringify(evidence, null, 2));
+if (failures.length) process.exitCode = 1;

@@ -1,0 +1,17 @@
+.git
+node_modules
+.expo
+dist
+coverage
+test-results
+playwright-report
+.env
+.env.*
+!.env.example
+.codex
+.omo
+supabase/.temp
+supabase/.branches
+*.tsbuildinfo
+.DS_Store
+scripts/.audit-*

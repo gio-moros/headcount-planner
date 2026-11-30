@@ -22,9 +22,14 @@
     "benchmark": "tsx scripts/benchmark-forecast.ts",
     "verify": "npm run format:check && npm run docs:check && npm run schema:check && npm run typecheck && npm run test:coverage && npm run build",
     "preview": "node scripts/serve.mjs",
-    "format:check": "prettier --check src app tests scripts docs .github public *.ts *.mts *.json *.md --ignore-unknown",
+    "format:check": "prettier --check src app tests scripts docs .github public docker *.ts *.mts *.json *.md *.yaml --ignore-unknown",
     "test:coverage": "vitest run --coverage",
-    "docs:check": "node scripts/check-docs.mjs"
+    "docs:check": "node scripts/check-docs.mjs",
+    "test:e2e:docker": "playwright test --config playwright.docker.config.ts",
+    "docker:dev": "sh scripts/docker-dev.sh",
+    "docker:demo": "sh scripts/docker-dev.sh demo",
+    "docker:check": "sh scripts/docker-dev.sh check",
+    "benchmark:check": "tsx scripts/check-performance.ts"
   },
   "dependencies": {
     "@expo-google-fonts/dm-sans": "^0.4.2",

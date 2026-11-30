@@ -4,18 +4,22 @@ Use Node.js 24 and `npm ci`. Tests use fictional data. A passing suite proves on
 
 ## Test matrix
 
-| Command                          | Boundary and important cases                                                                                                               | Prerequisites                              |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------ |
-| `npm run verify`                 | Formatting, docs, generated schema, types, coverage tests, web export                                                                      | Node/npm; current build configuration      |
-| `npm test`                       | Pure calculations, date/FX rules, exports, local repository, React components, PGlite permissions                                          | No backend required                        |
-| `npm run test:coverage`          | Same tests with domain coverage thresholds                                                                                                 | No backend required                        |
-| `npm run test:integration`       | Real Auth/mail, CloudRepository, PostgreSQL RLS/RPCs, concurrent edits, invalid inputs, shared screen workflow                             | Running local Supabase; never hosted       |
-| `npm run test:e2e`               | Six demo journeys: planning/hiring, snapshot persistence, import errors, exports/deep links, compact navigation/conflicts, keyboard forms  | Demo export and Chromium                   |
-| `npm run test:e2e:shared`        | Real email-link navigation, shared planning, hiring, downloads, two-tab conflict, immutable review, viewer invitation/revocation, sign-out | Shared local export, Supabase and Chromium |
-| `npm run backend:recovery-drill` | Consistent backup/restore, ownership, data/policy reconciliation and restored authorization                                                | Local Docker Unix socket and Supabase      |
-| `npm run schema:check`           | Generated JSON Schema equals the committed contract                                                                                        | Node/npm                                   |
-| `npm run docs:check`             | Repository Markdown relative file links and referenced npm script names                                                                    | Git and Node                               |
-| `npm run benchmark`              | Representative 30-team portfolio calculation                                                                                               | Node/npm                                   |
+| Command                          | Boundary and important cases                                                                                                                                        | Prerequisites                              |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| `npm run verify`                 | Formatting, docs, generated schema, types, coverage tests, web export                                                                                               | Node/npm; current build configuration      |
+| `npm test`                       | Pure calculations, date/FX rules, exports, local repository, React components, PGlite permissions                                                                   | No backend required                        |
+| `npm run test:coverage`          | Same tests with domain coverage thresholds                                                                                                                          | No backend required                        |
+| `npm run test:integration`       | Real Auth/mail, CloudRepository, PostgreSQL RLS/RPCs, concurrent edits, invalid inputs, shared screen workflow                                                      | Running local Supabase; never hosted       |
+| `npm run test:e2e`               | Seven demo journeys: planning/hiring, snapshot persistence, import errors, exports/deep links, compact navigation/conflicts, keyboard forms and a 36-team portfolio | Demo export and Chromium                   |
+| `npm run test:e2e:shared`        | Real email-link navigation, shared planning, hiring, downloads, two-tab conflict, immutable review, viewer invitation/revocation, sign-out                          | Shared local export, Supabase and Chromium |
+| `npm run backend:recovery-drill` | Consistent backup/restore, ownership, data/policy reconciliation and restored authorization                                                                         | Local Docker Unix socket and Supabase      |
+| `npm run schema:check`           | Generated JSON Schema equals the committed contract                                                                                                                 | Node/npm                                   |
+| `npm run docs:check`             | Repository Markdown relative file links and referenced npm script names                                                                                             | Git and Node                               |
+| `npm run benchmark`              | Representative 36-team portfolio calculation                                                                                                                        | Node/npm                                   |
+
+`npm run benchmark:check` verifies full output hashes captured before the indexing optimization for all three supported engines, four portfolios and eight derived reports, with conservative timing ceilings. It writes `test-results/performance.json`. `npm run benchmark -- --complex --teams=100` measures a 100-team portfolio with effective changes and leave. These are regression guards, not service-level guarantees.
+
+`npm run test:e2e:docker` verifies container deep links and source-refresh behavior after `docker compose build app`. Use a disposable checkout: the test temporarily edits a label and restores it. `./scripts/docker-dev.sh check` runs the non-browser verification suite in Docker.
 
 `npm run benchmark -- --deadline-pressure` exercises the staffing-search path. Timings depend on hardware and are not an SLA. The docs checker does not fetch external links or validate heading anchors.
 
@@ -61,19 +65,21 @@ GitHub Actions now executes both browser suites in isolated runners. The [initia
 
 [Verify planner](../.github/workflows/verify.yml) runs on pushes to main, pull requests and manual dispatch. Feature branches run through their pull request to avoid duplicate full backend/browser runs:
 
-| Check                       | Required behavior                                                                                                      |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Quality                     | Formatting, docs links/scripts, generated schema, TypeScript, actionlint workflow validation, runtime dependency audit |
-| Unit and domain coverage    | Unit/component/PGlite suite and coverage thresholds                                                                    |
-| Demo browser                | Demo build and six Playwright journeys                                                                                 |
-| Shared backend and recovery | Local Supabase startup, seed, integration, shared build/browser journey and isolated restore drill                     |
-| Release checks              | Succeeds only when all four preceding jobs succeed; a skipped/cancelled/failed dependency fails the gate               |
+| Check                          | Required behavior                                                                                                      |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| Quality                        | Formatting, docs links/scripts, generated schema, TypeScript, actionlint workflow validation, runtime dependency audit |
+| Unit and domain coverage       | Unit/component/PGlite suite and coverage thresholds                                                                    |
+| Demo browser                   | Demo build and seven Playwright journeys, including 36-team navigation and reconciled CSV/XLSX downloads               |
+| Shared backend and recovery    | Local Supabase startup, seed, integration, shared build/browser journey and isolated restore drill                     |
+| Forecast performance contracts | All supported versions retain baseline outputs; forecast/report timings stay below regression ceilings                 |
+| Docker development             | Non-root image build, container verification, deep links and live source refresh                                       |
+| Release checks                 | Succeeds only when all six preceding jobs succeed; a skipped/cancelled/failed dependency fails the gate                |
 
-The recovery step still runs after an earlier test failure if the backend started successfully. Cleanup runs on success or failure. Coverage, browser reports and the exact hidden recovery evidence JSON are retained for 14 days. Browser artifacts contain only disposable fictional fixtures; never point these workflows at real workspace data. Recovery evidence omits raw data and credentials. CI does not upload `.env.local` or the entire hidden working directory.
+The recovery step still runs after an earlier test failure if the backend started successfully. Cleanup runs on success or failure. Coverage, browser reports, forecast timings and the exact hidden recovery evidence JSON are retained for 14 days. Browser artifacts contain only disposable fictional fixtures; never point these workflows at real workspace data. Recovery evidence omits raw data and credentials. CI does not upload `.env.local` or the entire hidden working directory.
 
-[Security](../.github/workflows/security.yml) runs CodeQL for JavaScript/TypeScript on pull requests, main pushes and a weekly schedule. Pull-request dependency review rejects newly introduced high/critical vulnerabilities. The runtime audit checks the full current production dependency tree. [Dependabot](../.github/dependabot.yml) proposes weekly npm and GitHub Actions updates; review and merge them normally.
+[Security](../.github/workflows/security.yml) runs CodeQL for JavaScript/TypeScript on pull requests, main pushes and a weekly schedule. Pull-request dependency review rejects newly introduced high/critical vulnerabilities. The runtime audit checks the full current production dependency tree. [Dependabot](../.github/dependabot.yml) proposes weekly npm, Docker base image and GitHub Actions updates; review and merge them normally.
 
-Actions are pinned to verified commit SHAs, checkout does not persist credentials, job tokens use minimal permissions, and no workflow executes untrusted pull-request code with `pull_request_target`. Repository rules must require **Release checks**, **CodeQL**, and **Dependency review** for pull requests after the checks have appeared. Rules are a hosting setting, not something the YAML alone enforces. CodeQL findings also require security-alert review; successful analysis means the scan ran, not that every finding was remediated.
+Actions are pinned to verified commit SHAs, checkout does not persist credentials, job tokens use minimal permissions, and no workflow executes untrusted pull-request code with `pull_request_target`. The protected main branch requires **Release checks**, **CodeQL**, and **Dependency review** for pull requests, with an up-to-date branch and no direct pushes. These settings were verified on 2026-11-29. Rules are a hosting setting, not something the YAML alone enforces. CodeQL findings also require security-alert review; successful analysis means the scan ran, not that every finding was remediated.
 
 ## Failure triage
 

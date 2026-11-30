@@ -27,6 +27,7 @@ jobs:
       - run: npm run docs:check
       - run: npm run schema:check
       - run: npm run typecheck
+      - run: sh -n scripts/docker-dev.sh docker/entrypoint.sh
       - name: Lint GitHub Actions workflows
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
       - run: npm audit --omit=dev --audit-level=high
@@ -96,6 +97,13 @@ jobs:
         id: backend
       - run: npm run backend:seed
       - run: npm run test:integration
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() && steps.backend.outcome == 'success' }}
+        with:
+          name: portfolio-api-measurements
+          path: test-results/large-portfolio-api.json
+          if-no-files-found: warn
+          retention-days: 14
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e:shared
@@ -121,9 +129,64 @@ jobs:
           retention-days: 14
       - run: npm run backend:stop
         if: always()
+  performance:
+    name: Forecast performance contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run benchmark:check
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() }}
+        with:
+          name: forecast-performance
+          path: test-results/performance.json
+          if-no-files-found: error
+          retention-days: 14
+  docker:
+    name: Docker development
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Build non-root development images
+        run: |
+          echo "DEV_UID=$(id -u)" >> "$GITHUB_ENV"
+          echo "DEV_GID=$(id -g)" >> "$GITHUB_ENV"
+          DEV_UID=$(id -u) DEV_GID=$(id -g) docker compose build app tools
+      - name: Verify inside the container
+        run: docker compose run --rm -T tools npm run verify
+      - run: npm run test:e2e:docker
+      - run: git diff --exit-code -- src/ui/AppShell.tsx tsconfig.json expo-env.d.ts
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() }}
+        with:
+          name: docker-browser-results
+          path: |
+            test-results/docker/
+            playwright-report/docker/
+          if-no-files-found: warn
+          retention-days: 14
+      - run: docker compose down
+        if: always()
   release-checks:
     name: Release checks
-    needs: [quality, unit, browser, supabase]
+    needs: [quality, unit, browser, supabase, performance, docker]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2
@@ -132,4 +195,4 @@ jobs:
         env:
           RESULTS: ${{ join(needs.*.result, ',') }}
         run: |
-          test "$RESULTS" = 'success,success,success,success'
+          test "$RESULTS" = 'success,success,success,success,success,success'

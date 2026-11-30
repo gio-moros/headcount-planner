@@ -1,0 +1,40 @@
+name: headcount-planner-dev
+x-development: &development
+  build:
+    context: .
+    target: development
+    args:
+      DEV_UID: ${DEV_UID:-1000}
+      DEV_GID: ${DEV_GID:-1000}
+  init: true
+  env_file:
+    - path: .env.docker.local
+      required: false
+  environment:
+    EXPO_NO_DOTENV: '1'
+    EXPO_NO_TELEMETRY: '1'
+    EXPO_NO_TYPESCRIPT_SETUP: '1'
+    BROWSER: none
+  volumes:
+    - .:/workspace
+    - node_modules:/workspace/node_modules
+    - expo_cache:/workspace/.expo
+    - npm_cache:/home/node/.npm
+  extra_hosts:
+    - host.docker.internal:host-gateway
+  security_opt:
+    - no-new-privileges:true
+  cap_drop: [ALL]
+services:
+  app:
+    <<: *development
+    ports:
+      - '127.0.0.1:${DEV_PORT:-8081}:8081'
+  tools:
+    <<: *development
+    profiles: [tools]
+    command: [npm, run, verify]
+volumes:
+  node_modules:
+  expo_cache:
+  npm_cache:

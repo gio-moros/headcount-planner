@@ -30,8 +30,9 @@ export function validatePublicConfig(env, production = false) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    for (const path of ['.env.production.local', '.env.local', '.env.production', '.env'])
-      if (existsSync(path)) process.loadEnvFile(path);
+    if (process.env.EXPO_NO_DOTENV !== '1')
+      for (const path of ['.env.production.local', '.env.local', '.env.production', '.env'])
+        if (existsSync(path)) process.loadEnvFile(path);
     const mode = validatePublicConfig(process.env, process.argv.includes('--production'));
     console.log(
       `Build configuration: ${mode === 'demo' ? 'local demo' : 'shared Supabase workspace'}.`,
