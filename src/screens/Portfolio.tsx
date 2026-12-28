@@ -22,7 +22,7 @@ import { csvString, download } from '../domain/transfers';
 import { projectForm, teamForm } from '../ui/forms';
 import { Banner, Button, Chip, DataTable, FormDialog, T, type FormConfig } from '../ui/primitives';
 import { Select } from '../ui/Select';
-import { financialMoney, number, styles } from '../ui/theme';
+import { financialMoney, formatFte, number, styles } from '../ui/theme';
 export default function Portfolio() {
   const { scenario, forecast, update, canEdit, saving } = usePlanner();
   const [form, setForm] = useState<FormConfig | null>(null);
@@ -263,7 +263,7 @@ export default function Portfolio() {
             </View>
             <T>
               {caps.reduce((n, c) => n + c.headcount, 0)} people ·{' '}
-              {number(caps.reduce((n, c) => n + c.fte, 0))} FTE ·{' '}
+              {formatFte(caps.reduce((n, c) => n + c.fte, 0))} FTE ·{' '}
               {number(caps.reduce((n, c) => n + c.personWeeks, 0))} available PW in {selectedMonth}{' '}
               · {financialMoney(g.cost)} known horizon cost{g.complete ? '' : ' · INCOMPLETE'}
             </T>
@@ -280,7 +280,7 @@ export default function Portfolio() {
                   const c = caps.find((c) => c.teamId === t.id);
                   return [
                     teamLabel(t),
-                    `${c?.headcount ?? 0} / ${number(c?.fte ?? 0)}`,
+                    `${c?.headcount ?? 0} / ${formatFte(c?.fte ?? 0)}`,
                     `${number(c?.personWeeks ?? 0)} / ${number(c?.usedPersonWeeks ?? 0)}`,
                     <View style={styles.wrap}>
                       <Button

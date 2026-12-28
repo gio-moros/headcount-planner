@@ -13,7 +13,7 @@ import {
   Zap,
 } from 'lucide-react-native';
 import { usePlanner } from '../data/PlannerContext';
-import { colors, money, number, styles } from '../ui/theme';
+import { colors, money, formatFte, number, styles } from '../ui/theme';
 import {
   Banner,
   Button,
@@ -50,15 +50,17 @@ export default function Overview() {
   const gaps = f.staffingGaps.reduce((n, g) => n + (g.additionalFte ?? 0), 0);
   const infeasible = f.staffingGaps.some((g) => !g.feasible);
   const spend = new Map<string | null, Decimal>();
-  for (const line of f.costLines)
+  const unpriced = new Set<string | null>();
+  for (const line of f.costLines) {
+    if (line.usd === null) unpriced.add(line.teamId);
     spend.set(line.teamId, (spend.get(line.teamId) ?? new Decimal(0)).add(line.usd ?? 0));
-  const byTeam = s.teams
-    .map((t) => ({
-      ...t,
-      name: teamLabel(t),
-      value: spend.get(t.id)?.toNumber() ?? 0,
-    }))
-    .filter((t) => t.value > 0);
+  }
+  const byTeam = s.teams.map((t) => ({
+    ...t,
+    name: teamLabel(t),
+    value: spend.get(t.id)?.toNumber() ?? 0,
+    incomplete: unpriced.has(t.id),
+  }));
   const shared = spend.get(null)?.toNumber() ?? 0;
   const exportFile = async () => {
     setExporting(true);
@@ -81,7 +83,7 @@ export default function Overview() {
     {
       label: 'Current headcount',
       value: String(f.monthlyCosts[0]?.headcount ?? 0),
-      note: `${number(f.monthlyCosts[0]?.fte ?? 0)} FTE at first month-end`,
+      note: `${formatFte(f.monthlyCosts[0]?.fte ?? 0)} FTE at first month-end`,
       icon: Users,
     },
     {
@@ -267,7 +269,11 @@ export default function Overview() {
         <View style={[styles.card, { flex: 1, minWidth: 270 }]}>
           <T style={styles.sectionTitle}>Where the budget goes</T>
           <T style={[styles.caption, { marginTop: 6 }]}>Full-horizon spend by team</T>
-          <TeamSpendBreakdown teams={byTeam} shared={shared} />
+          <TeamSpendBreakdown
+            teams={byTeam}
+            shared={shared}
+            sharedIncomplete={unpriced.has(null)}
+          />
         </View>
       </View>
       <View style={[styles.card, { padding: 0, overflow: 'hidden', marginBottom: 24 }]}>

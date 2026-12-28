@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preserve fractional FTE and cents in detailed planning views. Show contractor pay terms in Hiring and Teams, flag unpriced spending in Overview and What-if, and keep the financial table’s period and headings visible during keyboard navigation.
+
 - Speed up staffing searches when many teams are waiting on other teams. The search skips impossible downstream hiring trials and stops each trial once the deadline result is known. CI now checks full results for simultaneous delays across 36 and 100 teams.
 
 - Added a read-only Nginx release image with a separate Compose configuration. CI checks the final runtime for high and critical package findings and verifies the delivered scripts, fonts and images byte for byte over HTTPS.

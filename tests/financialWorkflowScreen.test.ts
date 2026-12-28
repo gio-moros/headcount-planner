@@ -4,7 +4,7 @@ import Excel from 'exceljs';
 import Papa from 'papaparse';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { emptyInputs } from '../src/domain/sample';
+import { emptyInputs, newPosition } from '../src/domain/sample';
 import { LOCAL_KEY } from '../src/data/repository';
 import type { Scenario } from '../src/domain/types';
 
@@ -461,4 +461,63 @@ it('isolates two current plans from a disjoint snapshot and exports the selected
   await fill('Compare with', '');
   expect(screen.getByText(/No shared months/)).toBeTruthy();
   expect(mocks.storage.get(LOCAL_KEY)).toBe(before);
+});
+
+it('preserves fractional FTE and committed contractor pay before and after planning a hire', async () => {
+  await mount();
+  await act(async () =>
+    current.update((d) => {
+      d.teams.push({
+        id: 'ops',
+        name: 'Operations',
+        description: '',
+        availability: 1,
+        color: '#234501',
+        archived: false,
+      });
+      d.positions.push({
+        ...newPosition('ops', '2027-01-01'),
+        id: 'hourly',
+        role: 'Hourly analyst',
+        kind: 'contractor',
+        status: 'proposal',
+        fte: 0.375,
+        hourlyRate: 85.25,
+        paidHoursPerWeek: 15,
+        contractorMode: 'hourly',
+      });
+      d.positions.push({
+        ...newPosition('ops', '2027-01-01'),
+        id: 'fixed',
+        role: 'Fixed analyst',
+        kind: 'contractor',
+        status: 'proposal',
+        fte: 0.75,
+        monthlyFee: 4100.05,
+        contractorMode: 'monthly',
+      });
+    }),
+  );
+  const hourly = screen.getByRole('row', { name: /Hourly analyst/ });
+  expect(within(hourly).getByText('0.375')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Go to Hiring' }));
+  const proposal = screen.getByRole('row', { name: /Hourly analyst/ });
+  expect(proposal.textContent).toContain('0.375 FTE');
+  expect(proposal.textContent).toContain('85.25 USD/hr');
+  expect(proposal.textContent).toContain('15 paid hours/week');
+  expect(screen.getByRole('row', { name: /Fixed analyst/ }).textContent).toContain(
+    '4,100.05 USD/mo',
+  );
+  expect(current.forecast!.monthlyCosts[0]!.total).toBe(0);
+  await act(async () =>
+    fireEvent.click(within(proposal).getByRole('button', { name: 'Plan hire' })),
+  );
+  const planned = screen.getByRole('row', { name: /Hourly analyst/ });
+  expect(planned.textContent).toContain('0.375 FTE');
+  expect(planned.textContent).toContain('85.25 USD/hr');
+  expect(current.forecast!.monthlyCosts[0]!).toMatchObject({
+    headcount: 1,
+    fte: 0.375,
+    total: 5370.75,
+  });
 });

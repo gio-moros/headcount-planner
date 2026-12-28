@@ -67,9 +67,7 @@ function ScenarioWhatIf() {
     () =>
       new Map(
         preview && projected
-          ? projectEconomics(preview.inputs, projected).map(
-              (row) => [row.project.id, row.cost] as const,
-            )
+          ? projectEconomics(preview.inputs, projected).map((row) => [row.project.id, row] as const)
           : [],
       ),
     [preview, projected],
@@ -361,12 +359,17 @@ function ScenarioWhatIf() {
                   const before = s.projects.find((x) => x.id === p.id)!;
                   const a = projectPlanSummary(s, f, before).completionDate;
                   const b = projectPlanSummary(preview.inputs, projected, p).completionDate;
+                  const allocation = previewCosts.get(p.id)!;
                   return [
                     p.name,
                     a ?? 'Unresolved',
                     b ?? 'Unresolved',
                     a && b ? daysBetween(a, b) : '—',
-                    financialMoney(previewCosts.get(p.id) ?? 0),
+                    allocation.complete
+                      ? financialMoney(allocation.cost)
+                      : allocation.cost
+                        ? financialMoney(allocation.cost) + ' · partial'
+                        : 'Unpriced',
                   ];
                 })}
             />

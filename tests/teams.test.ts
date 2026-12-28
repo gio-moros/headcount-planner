@@ -191,3 +191,19 @@ describe('large team budget and import/export', () => {
     expect(workbook.getWorksheet('Monthly forecast')!.getCell('D2').value).toBe(360000);
   });
 });
+
+it('keeps entirely unpriced teams visible without charging them or showing known zero rows', () => {
+  const items = [
+    { id: 'full', name: 'Full', value: 5.52 },
+    { id: 'some', name: 'Some', value: 2.1, incomplete: true },
+    { id: 'missing', name: 'Missing', value: 0, incomplete: true },
+    { id: 'empty', name: 'Empty', value: 0 },
+  ];
+  expect(summarizeTeamSpend(items, 1)).toEqual({
+    ordered: items.slice(0, 3),
+    leading: items.slice(0, 1),
+    remainingCount: 2,
+    remainingTotal: 2.1,
+    total: 7.62,
+  });
+});

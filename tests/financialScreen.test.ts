@@ -21,6 +21,7 @@ vi.mock('../src/domain/transfers', async (original) => ({
   download: mocks.download,
 }));
 import Financial from '../src/screens/Financial';
+import { TeamSpendBreakdown } from '../src/ui/TeamSpendBreakdown';
 
 function setPlan(id: string, teamId: string, salary: number) {
   const inputs = emptyInputs('2028-01-01');
@@ -305,4 +306,77 @@ it('marks a partially priced category and leaves the entirely unpriced scope bla
     'Incomplete categories': '',
     Complete: 'Yes',
   });
+});
+
+it('names each financial table, exposes row headings and supports scrolling without moving focus', () => {
+  setPlan('FY', 'Team A', 120000);
+  const inputs = mocks.planner.scenario.inputs;
+  inputs.positions[0].fte = 0.7525;
+  inputs.expenses.push({
+    id: 'fee',
+    name: 'Tools',
+    teamId: null,
+    category: 'Software',
+    amount: 0.02,
+    currency: 'USD',
+    cadence: 'monthly',
+    startDate: '2028-01-01',
+    endDate: null,
+  });
+  mocks.planner.forecast = calculateForecast(inputs);
+  render(React.createElement(Financial));
+  expect(screen.getByRole('table', { name: 'Monthly summary · All teams · USD' })).toBeTruthy();
+  expect(screen.getByRole('table', { name: 'Additional expenses' })).toBeTruthy();
+  expect(screen.getByRole('rowheader', { name: '2028-01' })).toBeTruthy();
+  expect(screen.getByRole('cell', { name: '0.7525' })).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Financial period'), { target: { value: 'quarter' } });
+  fireEvent.change(screen.getByLabelText('Financial team filter'), { target: { value: 'Team A' } });
+  fireEvent.change(screen.getByLabelText('Financial table view'), {
+    target: { value: 'categories' },
+  });
+  const table = screen.getByRole('table', { name: 'Quarterly cost categories · Team A · USD' });
+  const region = screen.getByRole('region', { name: /Scroll financial forecast/ });
+  expect(region.contains(table)).toBe(true);
+  expect(screen.getByRole('rowheader', { name: /2028 Q1.*1 of 3 months/ })).toBeTruthy();
+  Object.defineProperties(region, { scrollWidth: { value: 1850 }, clientWidth: { value: 750 } });
+  region.focus();
+  expect(document.activeElement).toBe(region);
+  fireEvent.keyDown(region, { key: 'ArrowRight' });
+  expect(region.scrollLeft).toBeGreaterThan(0);
+  fireEvent.keyDown(region, { key: 'ArrowLeft' });
+  expect(region.scrollLeft).toBe(0);
+  fireEvent.keyDown(region, { key: 'End' });
+  expect(region.scrollLeft).toBe(1100);
+  fireEvent.keyDown(region, { key: 'Home', ctrlKey: true });
+  expect(region.scrollLeft).toBe(1100);
+  fireEvent.keyDown(region, { key: 'Home' });
+  expect(region.scrollLeft).toBe(0);
+  expect(document.activeElement).toBe(region);
+});
+
+it('labels missing and partial team and shared costs when collapsed and expanded', () => {
+  const teams = [
+    ...Array.from({ length: 5 }, (_, i) => ({ id: 'team' + i, name: 'Team ' + i, value: 10 })),
+    { id: 'half', name: 'Partial spending', value: 2.01, incomplete: true },
+    { id: 'none', name: 'No FX', value: 0, incomplete: true },
+  ];
+  const { rerender } = render(
+    React.createElement(TeamSpendBreakdown, { teams, shared: 0, sharedIncomplete: true }),
+  );
+  expect(screen.getByText('$52.01 · partial')).toBeTruthy();
+  expect(screen.getByText('2 other teams')).toBeTruthy();
+  expect(screen.getByText('$2.01 · partial')).toBeTruthy();
+  expect(screen.getByText('Shared costs')).toBeTruthy();
+  expect(screen.getByText('Unpriced')).toBeTruthy();
+  expect(screen.getByText(/share of known spend/)).toBeTruthy();
+  fireEvent.click(screen.getByText('Show all 7 teams'));
+  expect(screen.getByText('No FX')).toBeTruthy();
+  expect(screen.getAllByText('Unpriced')).toHaveLength(2);
+  expect(screen.getByText('$2.01 · partial')).toBeTruthy();
+  expect(screen.queryByText('0%')).toBeNull();
+  rerender(
+    React.createElement(TeamSpendBreakdown, { teams: [], shared: 0, sharedIncomplete: true }),
+  );
+  expect(screen.getAllByText('Unpriced')).toHaveLength(2);
+  expect(screen.queryByText('$0')).toBeNull();
 });

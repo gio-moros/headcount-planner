@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 import type { ProjectionMonth } from '../domain/roadmap';
 import { T } from './primitives';
-import { colors, monthLabel, styles } from './theme';
+import { colors, formatFte, monthLabel, styles } from './theme';
 
 export interface ProjectionSeries {
   label: string;
@@ -160,7 +160,7 @@ export function ProjectionChart({
             />
             <T style={styles.caption}>
               {s.label}
-              {selected ? ` · ${format(selected[s.key])}` : ''}
+              {selected ? ` · ${(s.key === 'fte' ? formatFte : format)(selected[s.key])}` : ''}
             </T>
           </View>
         ))}

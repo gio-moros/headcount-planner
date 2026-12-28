@@ -24,10 +24,11 @@ export interface TeamSpend {
   id: string;
   name: string;
   value: number;
+  incomplete?: boolean;
 }
 export function summarizeTeamSpend(items: TeamSpend[], limit = 5) {
   const ordered = items
-    .filter((i) => i.value > 0)
+    .filter((i) => i.value > 0 || i.incomplete)
     .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name));
   const sum = (values: TeamSpend[]) =>
     values.reduce((total, item) => total.add(item.value), new Decimal(0)).toNumber();

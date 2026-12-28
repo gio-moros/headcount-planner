@@ -44,6 +44,12 @@ A change to your workspace role can close open forms and discard unsaved changes
 
 While a forecast calculates, you can use the scenario selector to switch plans. The previous calculation stops and its figures disappear. The financial export becomes available when the new result is ready. **Discard preview** stops a pending What-if change. **Cancel comparison** stops an estimate range calculation. If a background calculation fails, you can retry on the page. This may temporarily pause interaction.
 
+### Review a budget
+
+In **Financial forecast**, choose a period, team and view. On the web, press Tab from the view selector to focus the table. Use Left and Right to scroll, Home and End to jump to the first and last columns, and Tab to move on. The period stays visible as you scroll across categories.
+
+In **Overview**, expand the spending breakdown to find teams with missing costs. Percentages use only known spending. A partial total can increase once you add missing compensation or exchange rates. In **Hiring** and **Teams**, check both FTE and the pay terms. Hourly contractor costs use the committed paid hours. An employee’s full-time base is scaled by FTE.
+
 ### Financial and comparison exports
 
 Check the months under a quarter or year before using the total. For example, **2 of 12 months** means the forecast includes only two months of that year. **Pricing** describes the months shown. A fully priced partial year still needs the other months for a full annual budget. **Unpriced** flags a missing amount. **Partial** next to a category amount means only the known charges are included.
