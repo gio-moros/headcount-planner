@@ -155,7 +155,12 @@ it('retries a failed workspace creation and preserves entered fields', async () 
       .value,
   ).toBe('Engineering');
   await act(async () => fireEvent.click(submit()));
-  expect(mocks.rpc.mock.calls[1][0]).toBe('create_workspace');
+  expect(mocks.rpc).toHaveBeenCalledTimes(3);
+  expect(mocks.rpc).toHaveBeenNthCalledWith(
+    2,
+    'create_workspace',
+    expect.objectContaining({ workspace_name: 'Engineering' }),
+  );
   expect(mocks.rpc.mock.calls[2]).toEqual(mocks.rpc.mock.calls[1]);
   expect(mocks.planner.reload).toHaveBeenCalledOnce();
   expect(screen.queryByText('Creation failed')).toBeNull();
