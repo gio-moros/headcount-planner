@@ -3,13 +3,7 @@ import { TextInput, View } from 'react-native';
 import { Check, Download, Plus } from 'lucide-react-native';
 import { usePlanner } from '../data/PlannerContext';
 import { supabase } from '../data/supabase';
-import {
-  SIZES,
-  type AuditEntry,
-  type Invitation,
-  type Position,
-  type WorkspaceMember,
-} from '../domain/types';
+import { SIZES, type AuditEntry, type Invitation, type WorkspaceMember } from '../domain/types';
 import { uid } from '../domain/sample';
 import { monthsFor } from '../domain/dates';
 import { download, previewImport, templates, type ImportKind } from '../domain/transfers';
@@ -27,16 +21,7 @@ import {
 import { Select } from '../ui/Select';
 import { planningAssumptionsForm } from '../ui/assumptionsForm';
 import { FilePicker } from '../ui/FilePicker';
-
-function positionImportDetails(position: Position) {
-  const compensation =
-    position.kind === 'employee'
-      ? `Employee · annual full-time salary ${position.annualSalary ?? 'missing'} ${position.currency} · bonus ${position.bonusPercent}% · employer contributions ${position.employerPercent}% · annual full-time benefits ${position.annualBenefits} ${position.currency}`
-      : position.contractorMode === 'hourly'
-        ? `Contractor · hourly rate ${position.hourlyRate ?? 'missing'} ${position.currency} · ${position.paidHoursPerWeek} paid hours/week`
-        : `Contractor · monthly fee ${position.monthlyFee ?? 'missing'} ${position.currency}`;
-  return `${compensation} · recruiting ${position.recruitingCost} ${position.currency} · equipment ${position.equipmentCost} ${position.currency} · ${position.fte} FTE · ${position.status}${position.hiringStage ? ` (${position.hiringStage})` : ''} · ${position.startDate} to ${position.endDate ?? 'no end date'} · ${position.rampDays}-day ramp-up`;
-}
+import { ImportPreview } from '../ui/ImportPreview';
 
 export default function Settings() {
   const { scenario, update, canEdit, mode, workspace, repo, session, reload, saving } =
@@ -125,6 +110,9 @@ export default function Settings() {
       adminRequest.current += 1;
     };
   }, [loadAdmin, scenario?.revision, tab]);
+  useEffect(() => {
+    setCsv('');
+  }, [adminScope]);
   useEffect(() => {
     setPreview(null);
     setForm(null);
@@ -405,19 +393,20 @@ export default function Settings() {
             <T style={styles.sectionTitle}>Import a CSV</T>
             <T style={styles.subtitle}>
               Imports add records to this scenario. Use exact team and project names or IDs.
-              Estimates require existing projects; all rows are checked before anything is saved.
+              Estimates require existing projects. Validation checks the entire file before saving.
               Unsupported or duplicate columns must be corrected before importing.
             </T>
             {kind === 'positions' && (
               <T style={styles.caption}>
                 Blank optional fields default to employee, planned, 1 FTE, no end date and the
                 scenario’s {s.assumptions.rampDays}-day ramp-up. Bonus, employer contributions,
-                benefits, recruiting and equipment default to zero; enter your own assumptions.
+                benefits, recruiting and equipment default to zero. Enter your own assumptions.
                 Contractors default to hourly billing and 40 paid hours/week. Blank salary and rate
                 fields remain missing. A missing salary for an employee or billing rate for a
-                contractor makes the forecast incomplete; enter 0 only for an explicit zero cost.
-                All cost amounts use the row’s currency. Proposals contribute no cost or capacity
-                until converted to planned positions.
+                contractor makes the forecast incomplete. Enter 0 only for an explicit zero cost.
+                Leave unused pay fields blank. For a monthly fee, set kind to contractor and
+                contractorMode to monthly. All cost amounts use the row’s currency. Proposals
+                contribute no cost or capacity until converted to planned positions.
               </T>
             )}
             <View style={[styles.row, { flexWrap: 'wrap' }]}>
@@ -479,70 +468,26 @@ export default function Settings() {
               </Button>
             </View>
             {preview && preview.scenarioId === scenario.id && (
-              <View style={{ gap: 12 }}>
-                <Chip tone={preview.errors.length ? 'red' : 'green'}>
-                  {preview.errors.length
-                    ? `${preview.errors.length} validation errors`
-                    : `${preview.rows} rows ready to import`}
-                </Chip>
-                {preview.errors.map((e, i) => (
-                  <T key={i} style={{ color: colors.red, fontSize: 12 }}>
-                    {e}
-                  </T>
-                ))}
-                {preview.next && (
-                  <>
-                    <T style={styles.caption}>Preview of the first 5 new records:</T>
-                    <DataTable
-                      minWidth={700}
-                      columns={[
-                        { label: 'Record', flex: 2 },
-                        { label: 'Details', flex: 3 },
-                      ]}
-                      rows={preview.next[kind]
-                        .slice(s[kind].length, s[kind].length + 5)
-                        .map((item) =>
-                          'role' in item
-                            ? [
-                                item.name || item.role,
-                                `${s.teams.find((t) => t.id === item.teamId)?.name} · ${item.role} · ${positionImportDetails(item)}`,
-                              ]
-                            : 'personWeeks' in item
-                              ? [
-                                  s.projects.find((p) => p.id === item.projectId)?.name ||
-                                    'Estimate',
-                                  `${s.teams.find((t) => t.id === item.teamId)?.name} · ${item.personWeeks} person-weeks`,
-                                ]
-                              : [item.name, `${item.amount} ${item.currency} · ${item.cadence}`],
-                        )}
-                    />
-                    <Button
-                      disabled={!canEdit || saving || previewStale}
-                      onPress={async () => {
-                        try {
-                          if (previewStale)
-                            throw new Error('Plan changed. Validate again before importing.');
-                          await update(
-                            (d) => Object.assign(d, preview.next),
-                            'Import saved. Forecast updated.',
-                          );
-                          setCsv('');
-                          setPreview(null);
-                        } catch (e) {
-                          setError((e as Error).message);
-                        }
-                      }}
-                    >
-                      Import validated rows
-                    </Button>
-                    {previewStale && (
-                      <T style={{ color: colors.amber }}>
-                        The plan changed. Validate again before importing.
-                      </T>
-                    )}
-                  </>
-                )}
-              </View>
+              <ImportPreview
+                kind={kind}
+                preview={preview}
+                disabled={!canEdit || saving}
+                stale={previewStale}
+                onImport={async () => {
+                  try {
+                    if (previewStale || !preview.next)
+                      throw new Error('Plan changed. Validate again before importing.');
+                    await update(
+                      (d) => Object.assign(d, preview.next),
+                      'Import saved. Forecast updated.',
+                    );
+                    setCsv('');
+                    setPreview(null);
+                  } catch (e) {
+                    setError((e as Error).message);
+                  }
+                }}
+              />
             )}
           </View>
           <View style={[styles.card, { gap: 14 }]}>

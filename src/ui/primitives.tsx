@@ -415,13 +415,18 @@ export function DataTable({
   columns,
   rows,
   minWidth = 650,
+  fitColumns = false,
 }: {
   columns: { label: string; flex?: number; width?: number }[];
   rows: React.ReactNode[][];
   minWidth?: number;
+  fitColumns?: boolean;
 }) {
   return (
-    <ScrollView horizontal contentContainerStyle={{ minWidth: '100%' }}>
+    <ScrollView
+      horizontal
+      contentContainerStyle={fitColumns ? { width: '100%', minWidth } : { minWidth: '100%' }}
+    >
       <View role="table" style={{ minWidth, flex: 1 }}>
         <View role="row" style={[styles.tableHeader, { gap: 12 }]}>
           {columns.map((c, i) => (

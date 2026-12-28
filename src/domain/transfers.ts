@@ -1,8 +1,9 @@
 import Papa from 'papaparse';
+import Decimal from 'decimal.js';
 import { planningExportRows, projectEconomics } from './planning';
-import type { Forecast, Position, Scenario, ScenarioInputs } from './types';
+import type { Expense, Forecast, Position, Scenario, ScenarioInputs } from './types';
 import { newPosition, uid } from './sample';
-import { assertInputs } from './validation';
+import { validateInputs } from './validation';
 import { milestoneOutlook, projectPlanSummary } from './projectPlanning';
 import { projectClassification, projectThemes } from './projectClassification';
 import { strategyRollups } from './strategyRollups';
@@ -15,6 +16,27 @@ export const templates: Record<ImportKind, string> = {
   estimates: 'project,team,personWeeks,optimistic,pessimistic,requiredRole\n',
   expenses: 'name,team,category,amount,currency,cadence,startDate,endDate,project\n',
 };
+
+// A single template supports several contracts. A populated amount must affect the chosen one.
+function checkPayFields(position: Position) {
+  const employee = position.kind === 'employee';
+  const ignored: (keyof Position)[] = employee
+    ? ['hourlyRate', 'monthlyFee']
+    : [
+        'annualSalary',
+        'annualBenefits',
+        'bonusPercent',
+        'employerPercent',
+        position.contractorMode === 'hourly' ? 'monthlyFee' : 'hourlyRate',
+      ];
+  const conflicts = ignored.filter((key) => position[key]);
+  if (conflicts.length) {
+    const contract = employee ? 'employee' : `${position.contractorMode} contractor`;
+    throw new Error(
+      `Unused pay fields for this ${contract}: ${conflicts.join(', ')}. Correct kind or contractorMode, or clear these fields.`,
+    );
+  }
+}
 export function previewImport(
   csv: string,
   kind: ImportKind,
@@ -32,7 +54,6 @@ export function previewImport(
   for (const column of parsed.meta.fields ?? [])
     if (!columns.has(column) && !parsed.meta.renamedHeaders?.[column])
       errors.push(`Unsupported column: ${column}. Use the column names in the template.`);
-  const next = structuredClone(inputs);
   const required =
     kind === 'positions'
       ? ['team', 'role', 'currency', 'startDate']
@@ -45,6 +66,7 @@ export function previewImport(
   if (parsed.data.length > 5000) errors.push('Import at most 5,000 rows at a time.');
   if (!parsed.data.length) errors.push('The file has no data rows.');
   if (errors.length) return { errors, rows: parsed.data.length };
+  const next = structuredClone(inputs);
   parsed.data.forEach((raw, i) => {
     const r = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, v?.trim() ?? '']));
     try {
@@ -66,12 +88,18 @@ export function previewImport(
           if (fallback !== undefined) return fallback;
           throw new Error(`${key} is required`);
         }
-        const n = Number(r[key]);
-        if (!Number.isFinite(n)) throw new Error(`${key} must be a number`);
+        const value = r[key];
+        const n = Number(value);
+        if (
+          !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value) ||
+          !Number.isFinite(n) ||
+          !new Decimal(value).eq(n)
+        )
+          throw new Error(`${key} must be a decimal number within supported precision`);
         return n;
       };
-      if (kind === 'positions')
-        next.positions.push({
+      if (kind === 'positions') {
+        const position: Position = {
           ...newPosition(findTeam(), r.startDate!),
           name: r.name ?? '',
           role: r.role!,
@@ -93,13 +121,14 @@ export function previewImport(
           recruitingCost: num('recruitingCost', 0),
           equipmentCost: num('equipmentCost', 0),
           rampDays: num('rampDays', inputs.assumptions.rampDays),
-        });
+        };
+        checkPayFields(position);
+        next.positions.push(position);
+      }
       if (kind === 'estimates') {
-        const projects = next.projects.filter((p) => p.name === r.project || p.id === r.project);
-        if (projects.length !== 1) throw new Error(`Unknown or ambiguous project: ${r.project}`);
         next.estimates.push({
           id: uid(),
-          projectId: projects[0]!.id,
+          projectId: findProject(),
           teamId: findTeam(),
           size: 'custom',
           personWeeks: num('personWeeks'),
@@ -114,10 +143,10 @@ export function previewImport(
           name: r.name!,
           projectId: r.project ? findProject() : null,
           teamId: r.team ? findTeam() : null,
-          category: r.category as any,
+          category: r.category as Expense['category'],
           amount: num('amount'),
           currency: r.currency!,
-          cadence: r.cadence as 'monthly',
+          cadence: r.cadence as Expense['cadence'],
           startDate: r.startDate!,
           endDate: r.endDate || null,
         });
@@ -125,13 +154,46 @@ export function previewImport(
       errors.push(`Row ${i + 2}: ${(e as Error).message}`);
     }
   });
-  if (!errors.length)
-    try {
-      assertInputs(next);
-    } catch (e) {
-      errors.push((e as Error).message);
+  if (!errors.length) {
+    const path = new RegExp(`^${kind}\\.(\\d+)\\.`);
+    for (const message of validateInputs(next)) {
+      // Schema paths index the complete plan, including records before the import.
+      errors.push(
+        message.replace(path, (prefix, index) => {
+          const offset = Number(index) - inputs[kind].length;
+          return offset < 0 ? prefix : `Row ${offset + 2}: `;
+        }),
+      );
     }
+  }
   return { next: errors.length ? undefined : next, errors, rows: parsed.data.length };
+}
+
+/** Reconcile only the appended rows, including partially priced rows and zero-cost proposals. */
+export function importExpenseSummary(
+  forecast: Forecast,
+  kind: 'positions' | 'expenses',
+  rows: { id: string }[],
+) {
+  const sourceType = kind === 'positions' ? 'position' : 'expense';
+  const totals = new Map(
+    rows.map(({ id }) => [id, { known: new Decimal(0), missingPay: false, missingFx: false }]),
+  );
+  let known = new Decimal(0);
+  for (const line of forecast.costLines) {
+    if (line.sourceType !== sourceType) continue;
+    const row = totals.get(line.sourceId);
+    if (!row) continue;
+    if (line.usd === null) {
+      if (line.sourceAmount === null) row.missingPay = true;
+      else row.missingFx = true;
+    } else {
+      row.known = row.known.add(line.usd);
+      known = known.add(line.usd);
+    }
+  }
+  const incomplete = [...totals.values()].filter((r) => r.missingPay || r.missingFx).length;
+  return { known: known.toNumber(), incomplete, totals };
 }
 export function forecastRows(forecast: Forecast) {
   return withCumulativeStatus(forecast.monthlyCosts).map((m) => ({
