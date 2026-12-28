@@ -43,7 +43,7 @@ npm run verify
 npm audit --audit-level=high
 ```
 
-`verify` checks formatting, documentation links, schema drift, TypeScript, unit/component/database tests with domain coverage thresholds, and the web export. With the local backend running:
+`verify` checks formatting, documentation links, schema drift, TypeScript, unit/component/database tests with separate application and domain coverage thresholds, and the web export. With the local backend running:
 
 ```sh
 npm run test:integration

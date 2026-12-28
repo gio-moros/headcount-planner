@@ -187,5 +187,31 @@ test('dependency staffing moves a shared checkpoint without changing payroll or 
   });
   await page.getByRole('combobox', { name: 'Financial table view' }).selectOption('categories');
   await expect(page.getByText('Unpriced', { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Roadmap', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Roadmap start month' }).selectOption('2027-02');
+  await page.getByRole('combobox', { name: 'Roadmap spending chart' }).selectOption('cumulative');
+  await expect(page.getByText(/Cumulative spend is incomplete/)).toBeVisible();
+  await page.getByRole('button', { name: 'Show monthly projection table' }).click();
+  await expect(page.getByText('$40,000.02 · partial', { exact: true })).toBeVisible();
+  await expect(page.getByText('Incomplete', { exact: true })).toBeVisible();
+  await page.getByText('Cumulative known expense', { exact: true }).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: 'test-results/roadmap-cumulative-pricing.png' });
+  const projections = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export projections CSV' }).click();
+  const visibleMonths = Papa.parse<Record<string, string>>(
+    await readFile(await (await projections).path(), 'utf8'),
+    { header: true, skipEmptyLines: true },
+  ).data;
+  expect(visibleMonths).toEqual([
+    expect.objectContaining({
+      Month: '2027-02',
+      Complete: 'Yes',
+      'Cumulative complete': 'No',
+      'Known cost USD': data[1]!['Known expense USD'],
+      'Cumulative known USD since forecast start': data[1]!['Cumulative known USD'],
+    }),
+  ]);
+  await page.getByRole('combobox', { name: 'Roadmap team' }).selectOption('Data');
+  await expect(page.getByText(/Cumulative spend is incomplete/)).toHaveCount(0);
   expect(errors).toEqual([]);
 });
