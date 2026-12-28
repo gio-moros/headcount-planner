@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Modal, Platform, ScrollView, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { ArrowRight, Download } from 'lucide-react-native';
@@ -22,7 +22,7 @@ import { Select } from '../ui/Select';
 import { RoadmapChart } from '../ui/RoadmapChart';
 import { ProjectionChart } from '../ui/ProjectionChart';
 import { CapacityHeatmap } from '../ui/CapacityHeatmap';
-import { colors, money, monthLabel, number, styles } from '../ui/theme';
+import { colors, financialMoney, money, monthLabel, number, styles } from '../ui/theme';
 
 export default function Roadmap() {
   const { scenario, forecast } = usePlanner();
@@ -51,31 +51,45 @@ export default function Roadmap() {
     setSelectedId(null);
     setInspectMonth('');
   }, [scenario?.id]);
-  if (!scenario || !forecast) return null;
-  const s = scenario.inputs;
-  const teamId = team !== 'all' && s.teams.some((t) => t.id === team) ? team : undefined;
+  const s = scenario?.inputs;
+  const teamId = team !== 'all' && s?.teams.some((t) => t.id === team) ? team : undefined;
+  // Changes to chart selection or the visible window do not change the underlying forecast.
+  const roadmap = useMemo(
+    () =>
+      s && forecast
+        ? buildRoadmap(s, forecast, {
+            query,
+            businessUnitId: businessUnit === 'all' ? null : businessUnit,
+            themeId: theme === 'all' ? null : theme,
+            teamId,
+            status,
+            includeArchived: archived,
+            groupBy,
+          })
+        : null,
+    [s, forecast, query, businessUnit, theme, teamId, status, archived, groupBy],
+  );
+  const months = useMemo(
+    () =>
+      s && forecast && roadmap
+        ? buildProjectionMonths(
+            s,
+            forecast,
+            roadmap.projects.map((row) => row.project),
+            teamId,
+          )
+        : [],
+    [s, forecast, roadmap, teamId],
+  );
+  if (!scenario || !s || !forecast || !roadmap) return null;
   const scope = teamId
     ? teamLabel(s.teams.find((t) => t.id === teamId)!)
     : 'All teams, including shared costs';
   const window = roadmapWindow(s, fromMonth, windowLength === 'all' ? 'all' : Number(windowLength));
   const allMonths = monthsFor(s.assumptions.startDate, s.assumptions.horizonMonths);
-  const roadmap = buildRoadmap(s, forecast, {
-    query,
-    businessUnitId: businessUnit === 'all' ? null : businessUnit,
-    themeId: theme === 'all' ? null : theme,
-    teamId,
-    status,
-    includeArchived: archived,
-    groupBy,
-  });
   const flat = roadmap.groups.flatMap((g) => g.rows);
   const selected = flat.find((row) => row.id === selectedId);
-  const projection = buildProjectionMonths(
-    s,
-    forecast,
-    roadmap.projects.map((row) => row.project),
-    teamId,
-  ).filter((row) => window.months.includes(row.month));
+  const projection = months.filter((row) => window.months.includes(row.month));
   const inspected = projection.find((row) => row.month === inspectMonth) ?? projection[0]!;
   const unfinished = roadmap.projects.filter(
     (row) => !row.project.archived && row.status !== 'needs_sizing' && !row.forecastDate,
@@ -109,6 +123,7 @@ export default function Roadmap() {
     'Known cost USD': row.cost,
     'Cumulative known USD since forecast start': row.cumulative,
     Complete: row.complete ? 'Yes' : 'No',
+    'Cumulative complete': row.cumulativeComplete ? 'Yes' : 'No',
     'Cumulative project targets': row.targetCompletions,
     'Cumulative forecast project completions': row.forecastCompletions,
   }));
@@ -438,10 +453,11 @@ export default function Roadmap() {
             />
           </View>
         </View>
-        {!projection.every((row) => row.complete) && (
+        {projection.some((row) => !row.cumulativeComplete) && (
           <Banner>
-            Some compensation or exchange rates are missing. Spend charts show known costs only;
-            incomplete months are flagged in the monthly table.
+            Cumulative spend is incomplete. A month since forecast start is missing compensation or
+            exchange rates. Running totals include known costs only, even when the missing month is
+            outside this view.
           </Banner>
         )}
         <View style={styles.wrap}>
@@ -491,7 +507,7 @@ export default function Roadmap() {
               rows={projection}
               series={[
                 {
-                  label: costView === 'monthly' ? 'Known expense USD' : 'Cumulative USD',
+                  label: costView === 'monthly' ? 'Known expense USD' : 'Cumulative known USD',
                   key: costView === 'monthly' ? 'cost' : 'cumulative',
                   color: colors.accent,
                 },
@@ -531,7 +547,12 @@ export default function Roadmap() {
               ['Unscheduled capacity', `${number(inspected.unscheduled)} person-wks`],
               [
                 'Known expense',
-                `${money(inspected.cost)}${inspected.complete ? '' : ' · incomplete'}`,
+                `${financialMoney(inspected.cost)}${inspected.complete ? '' : ' · incomplete'}`,
+              ],
+              [
+                'Cumulative known expense',
+                financialMoney(inspected.cumulative) +
+                  (inspected.cumulativeComplete ? '' : ' · partial'),
               ],
             ].map(([label, value]) => (
               <View key={label} style={{ flex: 1, minWidth: 190, gap: 5 }}>
@@ -565,7 +586,7 @@ export default function Roadmap() {
         {tables && (
           <View style={[styles.card, { padding: 0, overflow: 'hidden' }]}>
             <DataTable
-              minWidth={1300}
+              minWidth={1450}
               columns={[
                 { label: 'Month' },
                 { label: 'Headcount' },
@@ -574,8 +595,9 @@ export default function Roadmap() {
                 { label: 'Scheduled PW' },
                 { label: 'Unscheduled PW' },
                 { label: 'Known cost USD' },
-                { label: 'Cumulative USD' },
-                { label: 'Complete' },
+                { label: 'Cumulative known USD' },
+                { label: 'Month priced' },
+                { label: 'Cumulative priced' },
                 { label: 'Target / forecast projects' },
               ]}
               rows={projection.map((row) => [
@@ -585,9 +607,10 @@ export default function Roadmap() {
                 number(row.available),
                 number(row.scheduled),
                 number(row.unscheduled),
-                money(row.cost),
-                money(row.cumulative),
+                financialMoney(row.cost),
+                financialMoney(row.cumulative),
                 row.complete ? 'Yes' : 'Incomplete',
+                row.cumulativeComplete ? 'Yes' : 'Incomplete',
                 `${row.targetCompletions} / ${row.forecastCompletions}`,
               ])}
             />

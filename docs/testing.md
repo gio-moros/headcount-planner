@@ -8,7 +8,7 @@ Use Node.js 24 and `npm ci`. Tests use fictional data. A passing suite proves on
 | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
 | `npm run verify`                 | Formatting, docs, generated schema, types, coverage tests, web export                                                                                                                                          | Node/npm; current build configuration      |
 | `npm test`                       | Pure calculations, date/FX rules, exports, local repository, React components, PGlite permissions                                                                                                              | No backend required                        |
-| `npm run test:coverage`          | Same tests with domain coverage thresholds                                                                                                                                                                     | No backend required                        |
+| `npm run test:coverage`          | Same tests with application and domain coverage thresholds                                                                                                                                                     | No backend required                        |
 | `npm run test:integration`       | Real Auth/mail, CloudRepository, PostgreSQL RLS/RPCs, concurrent edits, invalid inputs, shared screen workflow                                                                                                 | Running local Supabase; never hosted       |
 | `npm run test:e2e`               | Nine demo journeys including cross-team allocations and milestones, planning/hiring, snapshot persistence, import errors and pricing, downloads, compact navigation, keyboard forms and 36/100-team portfolios | Demo export and Chromium                   |
 | `npm run test:e2e:shared`        | Real email-link navigation, shared planning, hiring, downloads, two-tab conflict, immutable review, viewer invitation/revocation, sign-out                                                                     | Shared local export, Supabase and Chromium |
@@ -40,9 +40,14 @@ Authorization tests check owner/editor/viewer/outsider behavior, owner-managed m
 
 ## Coverage
 
-V8 coverage measures `src/domain/**/*.ts`, excluding fictional sample data and type-only definitions. It includes calculations, validation, scheduling, imports/exports and model helpers. It is not whole-application or browser coverage.
+V8 measures TypeScript in `app/` and `src/`, excluding only the fictional domain sample and type definitions. It includes routes, screens, UI components, the data layer and the planning model. Files outside the unit and component workflows count as uncovered even when exercised in a separate browser or Supabase run.
 
-Minimum aggregate coverage is **98% statements, 92% branches, 100% functions, 100% lines**. The initial measured baseline was 94.81%, 88.99%, 98.02% and 96.10%, respectively. Reports are in ignored `coverage/`: HTML, LCOV and JSON summary. Investigate regressions; do not lower thresholds to accept a failing change. Add assertions for business outcomes and error boundaries instead of tests that merely copy implementation details.
+| Checked files             | Statements | Branches | Functions | Lines |
+| ------------------------- | ---------: | -------: | --------: | ----: |
+| Application overall       |        84% |      77% |       78% |   85% |
+| Domain modules separately |        98% |      92% |      100% |  100% |
+
+Both thresholds must pass in the same run. HTML, LCOV and JSON reports are in ignored `coverage/` and the CI artifact **application-coverage**. The [planning screen tests](../tests/planningScreens.test.ts) use the local repository with in-memory storage. They exercise grouped effort edits and milestone recalculation, portfolio funding, baseline approval, progress, leave, monthly capacity and roadmap exports. Browser tests separately exercise navigation, rendered charts and file downloads.
 
 ## Browser commands
 

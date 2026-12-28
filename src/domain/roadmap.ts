@@ -1,4 +1,5 @@
 import Decimal from 'decimal.js';
+import { monthlyBalances } from './financialPeriods';
 import { addDays, addMonths, daysBetween, monthsFor } from './dates';
 import { projectPlanSummary } from './projectPlanning';
 import { sortedTeams, teamLabel } from './teams';
@@ -245,6 +246,7 @@ export interface ProjectionMonth {
   cost: number;
   cumulative: number;
   complete: boolean;
+  cumulativeComplete: boolean;
   targetCompletions: number;
   forecastCompletions: number;
 }
@@ -258,38 +260,42 @@ export function buildProjectionMonths(
   const completion = new Map(
     active.map((p) => [p.id, projectPlanSummary(inputs, forecast, p).completionDate]),
   );
-  let cumulative = new Decimal(0);
-  const sum = (values: number[]) =>
-    values.reduce((total, value) => total.add(value), new Decimal(0)).toNumber();
-  return forecast.monthlyCosts.map((month) => {
-    const capacity = forecast.capacity.filter(
-      (c) => c.month === month.month && (!teamId || c.teamId === teamId),
-    );
-    const lines = forecast.costLines.filter(
-      (c) => c.month === month.month && (!teamId || c.teamId === teamId),
-    );
-    const cost = teamId ? sum(lines.map((c) => c.usd ?? 0)) : month.total;
-    cumulative = cumulative.add(cost);
-    const available = sum(capacity.map((c) => c.personWeeks));
-    const scheduled = sum(capacity.map((c) => c.usedPersonWeeks));
-    const monthEnd = addDays(addMonths(`${month.month}-01`, 1), -1);
-    return {
-      month: month.month,
-      headcount: sum(capacity.map((c) => c.headcount)),
-      fte: sum(capacity.map((c) => c.fte)),
-      available,
-      scheduled,
-      unscheduled: Math.max(0, new Decimal(available).minus(scheduled).toNumber()),
-      utilization: available ? (scheduled / available) * 100 : null,
-      cost,
-      cumulative: cumulative.toNumber(),
-      complete: teamId ? lines.every((c) => c.usd !== null) : month.complete,
-      targetCompletions: active.filter((p) => p.deadline <= monthEnd).length,
-      forecastCompletions: active.filter(
-        (p) => completion.get(p.id) && completion.get(p.id)! <= monthEnd,
-      ).length,
-    };
-  });
+  // Resolve the full plan before narrowing the displayed window. Missing pricing in an
+  // earlier month still affects every subsequent running total for this scope.
+  const ledger = monthlyBalances(forecast, teamId);
+  const work = new Map<string, { available: Decimal; scheduled: Decimal }>();
+  for (const cap of forecast.capacity) {
+    if (teamId && cap.teamId !== teamId) continue;
+    const row = work.get(cap.month) ?? { available: new Decimal(0), scheduled: new Decimal(0) };
+    row.available = row.available.add(cap.personWeeks);
+    row.scheduled = row.scheduled.add(cap.usedPersonWeeks);
+    work.set(cap.month, row);
+  }
+  return ledger.map(
+    ({ month, headcount, fte, total: cost, cumulative, complete, cumulativeComplete }) => {
+      const effort = work.get(month);
+      const available = effort?.available.toNumber() ?? 0;
+      const scheduled = effort?.scheduled.toNumber() ?? 0;
+      const monthEnd = addDays(addMonths(month + '-01', 1), -1);
+      return {
+        month,
+        headcount,
+        fte,
+        available,
+        scheduled,
+        unscheduled: Math.max(0, new Decimal(available).minus(scheduled).toNumber()),
+        utilization: available ? (scheduled / available) * 100 : null,
+        cost,
+        cumulative,
+        complete,
+        cumulativeComplete,
+        targetCompletions: active.filter((p) => p.deadline <= monthEnd).length,
+        forecastCompletions: active.filter(
+          (p) => completion.get(p.id) && completion.get(p.id)! <= monthEnd,
+        ).length,
+      };
+    },
+  );
 }
 export function roadmapExportRows(groups: RoadmapGroup[]) {
   return groups.flatMap((group) =>

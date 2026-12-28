@@ -3,7 +3,7 @@ import { COST_CATEGORIES, type CostCategory, type Forecast } from './types';
 
 type Detail = Pick<Forecast, 'monthlyCosts' | 'capacity' | 'costLines'>;
 
-function collectMonths(forecast: Detail, team: string) {
+function collectMonths(forecast: Detail, team?: string | null) {
   const months = forecast.monthlyCosts.map(({ month }) => ({
     month,
     total: new Decimal(0),
@@ -13,8 +13,7 @@ function collectMonths(forecast: Detail, team: string) {
     categories: Object.fromEntries(COST_CATEGORIES.map((category) => [category, new Decimal(0)])),
   }));
   const byMonth = new Map(months.map((row) => [row.month, row]));
-  const inScope = (teamId: string | null) =>
-    team === 'all' || (team === 'shared' ? teamId === null : teamId === team);
+  const inScope = (teamId: string | null) => team === undefined || teamId === team;
   for (const line of forecast.costLines) {
     if (!inScope(line.teamId)) continue;
     const row = byMonth.get(line.month)!;
@@ -83,7 +82,8 @@ function aggregate(months: ReturnType<typeof collectMonths>, period: string) {
 }
 
 export function financialPeriods(forecast: Forecast, period: string = 'month', team = 'all') {
-  return aggregate(collectMonths(forecast, team), period);
+  const id = team === 'all' ? undefined : team === 'shared' ? null : team;
+  return aggregate(collectMonths(forecast, id), period);
 }
 
 /** A priced current period can still have an incomplete running balance. */
@@ -95,8 +95,24 @@ export function withCumulativeStatus<T extends { complete: boolean }>(rows: read
   });
 }
 
+// The engine already supplies organization balances. Recompute only for an exact team ID.
+export function monthlyBalances(forecast: Forecast, teamId?: string) {
+  if (teamId === undefined) return withCumulativeStatus(forecast.monthlyCosts);
+  return withCumulativeStatus(aggregate(collectMonths(forecast, teamId), 'month')).map(
+    ({ label: month, headcount, fte, total, cumulative, complete, cumulativeComplete }) => ({
+      month,
+      headcount,
+      fte,
+      total,
+      cumulative,
+      complete,
+      cumulativeComplete,
+    }),
+  );
+}
+
 function allPeriods(detail: Detail) {
-  const months = collectMonths(detail, 'all');
+  const months = collectMonths(detail);
   return {
     month: withCumulativeStatus(aggregate(months, 'month')),
     quarter: withCumulativeStatus(aggregate(months, 'quarter')),
