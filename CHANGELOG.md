@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Compare the active plan with one alternative or all scenarios. Review monthly and running spending differences, headcount and fractional FTE at matching month-ends. CSV and Excel follow the plan selection.
+
 - Protected concurrent demo saves and copies across tabs with Web Locks. Shared plans now recheck membership while open. Failed saves remain visibly unconfirmed until the planner reloads or a save succeeds.
 
 - Release browser download resources on success and failure. Added coverage for archived dependencies, delays, malformed imports and invalid references. CI now requires every measured domain line and function to run.

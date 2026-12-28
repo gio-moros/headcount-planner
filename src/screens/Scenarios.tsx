@@ -7,19 +7,20 @@ import { scenarioTask } from '../data/forecastTask';
 import { useForecastBatch } from '../data/useForecastBatch';
 import { ForecastProgress } from '../ui/ForecastProgress';
 import { compareScenarios } from '../domain/comparison';
+import { ScenarioComparisonTable, formatFte } from '../ui/ScenarioComparisonTable';
 import {
   comparisonDeliveryRows,
+  comparisonMonthlyRows,
   comparisonSummaryRows,
   csvString,
   download,
   exportWorkbook,
 } from '../domain/transfers';
-import { colors, financialMoney, money, number, styles } from '../ui/theme';
+import { colors, financialMoney, styles } from '../ui/theme';
 import {
   Banner,
   Button,
   Chip,
-  DataTable,
   FormDialog,
   PageHeading,
   T,
@@ -42,20 +43,71 @@ export default function Scenarios() {
   const [form, setForm] = useState<FormConfig | null>(null);
   const [error, setError] = useState('');
   const [exporting, setExporting] = useState(false);
-  const [csvView, setCsvView] = useState('summary');
+  const [view, setView] = useState('summary');
+  const [target, setTarget] = useState('');
+  const selected = scenarios.find((s) => s.id === target && s.id !== scenario?.id);
+  const included = useMemo(
+    () =>
+      selected ? scenarios.filter((s) => s.id === scenario?.id || s.id === selected.id) : scenarios,
+    [selected, scenario, scenarios],
+  );
   const alternativeTasks = useMemo(
-    () => (forecast ? scenarios.filter((s) => s !== scenario).map(scenarioTask) : []),
-    [scenarios, scenario, forecast],
+    () => (forecast ? included.filter((s) => s.id !== scenario?.id).map(scenarioTask) : []),
+    [included, scenario, forecast],
   );
   const alternatives = useForecastBatch(alternativeTasks);
+  const names = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const s of scenarios) counts.set(s.name, (counts.get(s.name) ?? 0) + 1);
+    return new Map(
+      scenarios.map((s, index) => [
+        s.id,
+        counts.get(s.name)! > 1 ? s.name + ' · #' + (index + 1) : s.name,
+      ]),
+    );
+  }, [scenarios]);
   if (!scenario || !forecast) return null;
+  const scope = scenarios.length > 1 && (
+    <View style={[styles.wrap, { alignItems: 'center', marginBottom: 20 }]}>
+      <T style={styles.label}>Compare {names.get(scenario.id)} with</T>
+      <Select
+        label="Compare with"
+        value={selected?.id ?? ''}
+        disabled={exporting}
+        options={[
+          { label: 'All other scenarios', value: '' },
+          ...scenarios
+            .filter((s) => s.id !== scenario.id)
+            .map((s) => ({
+              label:
+                names.get(s.id) +
+                ' · ' +
+                s.inputs.assumptions.startDate.slice(0, 7) +
+                ' · ' +
+                s.inputs.assumptions.horizonMonths +
+                ' mo',
+              value: s.id,
+            })),
+        ]}
+        onChange={(id) => {
+          setError('');
+          setTarget(id);
+        }}
+      />
+    </View>
+  );
   if (!alternatives.forecasts)
-    return <ForecastProgress label="Calculating scenario comparisons…" {...alternatives} />;
+    return (
+      <>
+        {scope}
+        <ForecastProgress label="Calculating scenario comparisons…" {...alternatives} />
+      </>
+    );
   const otherForecasts = alternatives.forecasts;
   let index = 0;
-  const calculations = scenarios.map((s) => ({
+  const calculations = included.map((s) => ({
     scenario: s,
-    forecast: s === scenario ? forecast : otherForecasts[index++]!,
+    forecast: s.id === scenario.id ? forecast : otherForecasts[index++]!,
   }));
   const comparison = compareScenarios(scenario.id, calculations);
   const commonMonths = comparison.months;
@@ -100,8 +152,9 @@ export default function Scenarios() {
           </>
         }
       />
+      {scope}
       <View style={[styles.wrap, { marginBottom: 28 }]}>
-        {comparison.rows.map(({ scenario: s, forecast: f, totalCost }) => (
+        {comparison.rows.map(({ scenario: s, forecast: f, totalCost, endHeadcount, endFte }) => (
           <View
             key={s.id}
             style={[
@@ -121,14 +174,18 @@ export default function Scenarios() {
               </Chip>
               {s.id === scenario.id && <Check size={17} color={colors.accent} />}
             </View>
-            <T style={styles.sectionTitle}>{s.name}</T>
-            <T style={{ fontFamily: 'Manrope_700Bold', fontSize: 30, letterSpacing: -1 }}>
-              {money(totalCost, true)}
+            <T style={styles.sectionTitle}>{names.get(s.id)}</T>
+            <T style={{ fontFamily: 'Manrope_700Bold', fontSize: 24, letterSpacing: -0.5 }}>
+              {financialMoney(totalCost)}
             </T>
             <T style={styles.caption}>
-              {s.inputs.assumptions.horizonMonths} months · {s.inputs.assumptions.startDate} · USD
+              Full plan · {s.inputs.assumptions.startDate.slice(0, 7)} to{' '}
+              {f.monthlyCosts.at(-1)!.month} · USD
               {!s.inputs.assumptions.confirmed ? ' · draft assumptions' : ''}
               {f.monthlyCosts.some((m) => !m.complete) ? ' · incomplete' : ''}
+            </T>
+            <T style={styles.caption}>
+              At plan end · Headcount {endHeadcount} · {formatFte(endFte)} FTE
             </T>
             <View style={[styles.row, { justifyContent: 'space-between' }]}>
               <T style={styles.caption}>
@@ -151,8 +208,8 @@ export default function Scenarios() {
           <T style={styles.sectionTitle}>Scenario comparison</T>
           <T style={[styles.caption, { marginTop: 6 }]}>
             {commonMonths.length
-              ? `Shared-period spend: ${commonMonths[0]} to ${commonMonths[commonMonths.length - 1]} · ${commonMonths.length} shared months`
-              : 'No overlapping forecast months. Adjust the horizons to compare spend.'}
+              ? `Comparing ${commonMonths[0]} to ${commonMonths[commonMonths.length - 1]} · ${commonMonths.length} shared month${commonMonths.length === 1 ? '' : 's'}`
+              : 'No shared months. Choose a plan with overlapping dates to compare spending.'}
           </T>
         </View>
         <View style={[styles.row, { flexWrap: 'wrap' }]}>
@@ -172,11 +229,15 @@ export default function Scenarios() {
             Rename current plan
           </Button>
           <Select
-            label="Comparison CSV contents"
-            value={csvView}
-            onChange={setCsvView}
+            label="Comparison view"
+            value={view}
+            onChange={(value) => {
+              setView(value);
+              setError('');
+            }}
             options={[
               { value: 'summary', label: 'Financial summary' },
+              { value: 'monthly', label: 'Monthly spend and staffing' },
               { value: 'delivery', label: 'Delivery by team' },
             ]}
           />
@@ -185,19 +246,23 @@ export default function Scenarios() {
             onPress={() => {
               try {
                 const records =
-                  csvView === 'delivery'
+                  view === 'delivery'
                     ? comparisonDeliveryRows(calculations)
-                    : comparisonSummaryRows(scenario.id, calculations);
+                    : view === 'monthly'
+                      ? comparisonMonthlyRows(scenario.id, calculations)
+                      : comparisonSummaryRows(scenario.id, calculations);
                 if (!records.length) {
                   setError(
-                    'No team delivery estimates are available to export. Add project estimates first.',
+                    view === 'monthly'
+                      ? 'Choose scenarios with shared months before exporting a monthly comparison.'
+                      : 'No team delivery estimates are available to export. Add project estimates first.',
                   );
                   return;
                 }
                 setError('');
                 download(
                   csvString(records),
-                  `${scenario.name.replace(/[^a-z0-9-]/gi, '-')}-comparison-${csvView}.csv`,
+                  `${scenario.name.replace(/[^a-z0-9-]/gi, '-')}-comparison-${view}.csv`,
                   'text/csv',
                 );
               } catch (e) {
@@ -234,63 +299,12 @@ export default function Scenarios() {
           corrections. Duplicate earlier snapshots to compare editable plans on the current version.
         </Banner>
       )}
-      <View style={[styles.card, { padding: 0, overflow: 'hidden' }]}>
-        <DataTable
-          minWidth={1210}
-          columns={[
-            { label: 'Scenario', flex: 1.8 },
-            { label: 'Known shared spend', flex: 1.25 },
-            { label: 'Δ vs active plan', flex: 1.25 },
-            { label: 'Comparison status', flex: 1.4 },
-            { label: 'End headcount' },
-            { label: 'End FTE' },
-            { label: 'Projects at risk' },
-            { label: 'Capacity gap' },
-            { label: 'Whole hires' },
-          ]}
-          rows={comparison.rows.map((row) => [
-            row.scenario.name,
-            row.knownCost === null
-              ? 'No overlap'
-              : financialMoney(row.knownCost) + (row.complete ? '' : ' · partial'),
-            row.comparableDelta === null ? '—' : financialMoney(row.comparableDelta),
-            row.comparisonStatus,
-            row.endHeadcount,
-            number(row.endFte),
-            row.projectsAtRisk,
-            `${number(row.additionalFte)} FTE${row.infeasibleTeams ? ' + infeasible dates' : ''}`,
-            `${row.roundedHires}${row.infeasibleTeams ? ' + unresolved' : ''}`,
-          ])}
-        />
-      </View>
-      <T style={[styles.caption, { marginTop: 14 }]}>
-        Spend differences require shared months with complete costs, confirmed assumptions and the
-        same calculation version. Exports also include the difference in known costs for
-        reconciliation. Headcount, FTE, delivery and hiring gaps use each plan’s own horizon. Whole
-        hires are rounded up per team and exclude unresolved dates.
-      </T>
-      <View style={[styles.card, { padding: 0, marginTop: 24, overflow: 'hidden' }]}>
-        <T style={[styles.sectionTitle, { padding: 22 }]}>Delivery comparison</T>
-        <DataTable
-          minWidth={850}
-          columns={[
-            { label: 'Scenario' },
-            { label: 'Project', flex: 1.6 },
-            { label: 'Team' },
-            { label: 'Target' },
-            { label: 'Completion' },
-          ]}
-          rows={calculations.flatMap(({ scenario: s, forecast: f }) =>
-            f.delivery.map((d) => [
-              s.name,
-              s.inputs.projects.find((p) => p.id === d.projectId)?.name ?? '',
-              s.inputs.teams.find((t) => t.id === d.teamId)?.name ?? '',
-              d.deadline,
-              d.completionDate ?? 'Beyond horizon',
-            ]),
-          )}
-        />
-      </View>
+      <ScenarioComparisonTable
+        key={JSON.stringify([scenario.id, selected?.id, view])}
+        view={view}
+        comparison={comparison}
+        names={names}
+      />
       <FormDialog config={form} onClose={() => setForm(null)} />
     </>
   );

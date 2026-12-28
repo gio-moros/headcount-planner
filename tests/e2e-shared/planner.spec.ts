@@ -271,6 +271,28 @@ test('shared sign-in, staffing, financial exports, conflicts, snapshots and view
         .map((row) => Number(row['Comparable expense delta vs active USD']))
         .sort((a, b) => a - b),
     ).toEqual([0, 30000, 30000]);
+    await viewer
+      .getByRole('combobox', { name: 'Compare with', exact: true })
+      .selectOption(alternativeId);
+    await viewer.getByRole('combobox', { name: 'Comparison view' }).selectOption('monthly');
+    const byMonth = await csvDownload(viewer, 'Export comparison CSV');
+    expect(byMonth).toHaveLength(6);
+    expect(byMonth.some((row) => row['Scenario ID'] === snapshotId)).toBe(false);
+    expect(
+      byMonth
+        .filter((row) => row['Scenario ID'] === alternativeId)
+        .map((row) => [
+          row.Month,
+          row['Comparable expense delta vs active USD'],
+          row['Cumulative comparable delta vs active USD'],
+          row['Headcount delta vs active'],
+          row['FTE delta vs active'],
+        ]),
+    ).toEqual([
+      ['2027-01', '10000', '10000', '1', '1'],
+      ['2027-02', '10000', '20000', '1', '1'],
+      ['2027-03', '10000', '30000', '1', '1'],
+    ]);
     await viewer.goBack();
     await expect(viewer.getByRole('heading', { name: 'Every seat. Every dollar.' })).toBeVisible();
     await viewer.goForward();

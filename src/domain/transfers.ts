@@ -13,7 +13,7 @@ import {
   financialPeriods,
   withCumulativeStatus,
 } from './financialPeriods';
-import { compareScenarios, type CalculatedScenario } from './comparison';
+import { compareScenarios, monthlyComparison, type CalculatedScenario } from './comparison';
 export type ImportKind = 'positions' | 'estimates' | 'expenses';
 export const templates: Record<ImportKind, string> = {
   positions:
@@ -249,14 +249,55 @@ export function comparisonSummaryRows(activeId: string, comparisons: CalculatedS
     'Same calculation version': row.sameVersion ? 'Yes' : 'No',
     'Full-horizon known expense USD': row.totalCost,
     'Full-horizon complete': row.fullHorizonComplete ? 'Yes' : 'No',
+    'Shared end headcount': row.sharedEndHeadcount,
+    'Shared end FTE': row.sharedEndFte,
     'End headcount': row.endHeadcount,
     'End FTE': row.endFte,
     'Projects at risk': row.projectsAtRisk,
     'Additional FTE for feasible teams': row.additionalFte,
     'Rounded hires for feasible teams': row.roundedHires,
     'Teams with infeasible dates': row.infeasibleTeams,
-    'Workforce and delivery scope': 'Each scenario’s own forecast horizon',
+    'Workforce and delivery scope':
+      'Shared end uses the last common month. End headcount, End FTE and delivery use each plan’s own horizon.',
   }));
+}
+
+export function comparisonMonthlyRows(activeId: string, comparisons: CalculatedScenario[]) {
+  const comparison = compareScenarios(activeId, comparisons);
+  const context = new Map(
+    comparisons.map(({ scenario, forecast }) => [
+      scenario.id,
+      scenarioExportContext(scenario, forecast),
+    ]),
+  );
+  return monthlyComparison(comparison).map((row) => {
+    const { Scenario, 'Assumptions JSON': assumptions, ...details } = context.get(row.scenario.id)!;
+    return {
+      Month: row.month,
+      Scenario,
+      'Known expense USD': row.current.total,
+      'Active known expense USD': row.active.total,
+      'Comparable expense delta vs active USD': row.difference.comparableDelta,
+      'Cumulative comparable delta vs active USD': row.cumulative.comparableDelta,
+      'Comparison status': row.difference.comparisonStatus,
+      'Cumulative comparison status': row.cumulative.comparisonStatus,
+      Complete: row.current.complete ? 'Yes' : 'No',
+      'Active complete': row.active.complete ? 'Yes' : 'No',
+      'Month-end headcount': row.current.headcount,
+      'Headcount delta vs active': row.headcountDelta,
+      'Month-end FTE': row.current.fte,
+      'FTE delta vs active': row.fteDelta,
+      'Active scenario ID': activeId,
+      'Active scenario': comparison.active.scenario.name,
+      'Active revision': comparison.active.scenario.revision,
+      'Active engine version': comparison.active.forecast.version,
+      'Shared period start': comparison.months[0],
+      'Shared period end': comparison.months.at(-1),
+      ...details,
+      'Assumptions scope': 'Full JSON on the first shared month for each scenario',
+      'Assumptions JSON': row.month === comparison.months[0] ? assumptions : '',
+    };
+  });
 }
 
 export function comparisonDeliveryRows(comparisons: CalculatedScenario[]) {
@@ -690,6 +731,7 @@ export async function buildForecastWorkbook(
   );
   if (comparisons.length) {
     sheet('Comparison summary', comparisonSummaryRows(scenario.id, comparisons));
+    sheet('Monthly comparison', comparisonMonthlyRows(scenario.id, comparisons));
     sheet('Comparison delivery', comparisonDeliveryRows(comparisons));
     sheet(
       'Comparison milestones',

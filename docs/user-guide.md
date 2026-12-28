@@ -46,9 +46,19 @@ The forecast workbook has separate monthly, quarterly and annual sheets for the 
 
 In **Financial forecast**, **Export table CSV** follows the selected team and monthly/quarterly/annual period. **Export monthly detail CSV** lists each position or expense cost line for that team across the full forecast horizon, with source IDs, original currency amounts, USD amounts and completeness. Unknown costs remain blank with an incomplete flag. Both include scenario ID/revision, calculation version, scope and planning assumptions. The detail file includes full assumptions JSON on its first cost row to avoid repeating a large payload on every line; other rows reference the same scenario.
 
-In **Scenarios**, choose **Financial summary** or **Delivery by team** under **Comparison CSV contents**, then use **Export comparison CSV**. The table and summary CSV use the months common to all plans. **Comparable expense delta vs active USD** is the alternative expense less active expense. It stays blank without shared months, confirmed assumptions on both sides, complete shared-period costs and matching calculation versions. **Comparison status** explains the result. **Known cost delta vs active USD** retains the raw difference for reconciliation, even when some costs are missing. Do not use a partial difference as projected savings. Headcount, FTE and gaps use each plan’s own horizon. Whole hires round up independently per team and exclude infeasible deadlines. Delivery CSV lists each project/team's own effort, target, completion and remaining work. Scenario IDs distinguish identically named plans. Nested assumptions are retained in a JSON column alongside readable core settings.
+### Compare plans over the same dates
 
-**Export comparison XLSX** includes the same summary and delivery comparisons plus monthly comparison detail, milestones and flattened assumptions. Cost sums and deltas use decimal arithmetic. CSV and workbook values are verified through decoded exports and the local/shared application workflows; browser file download behavior remains a separate release check.
+In **Scenarios**, choose your reference in the active scenario menu. Under **Compare with**, choose one other plan or snapshot, or leave **All other scenarios** selected. Only the selected plans contribute to the shared dates and to comparison downloads. This lets you compare current alternatives even if a prior review covers another year. Changing the active scenario resets the comparison. Selecting plans does not edit them.
+
+Choose a **Comparison view**, then use **Export comparison CSV** for that view. The download includes all pages.
+
+- **Financial summary** totals expense over the months common to the selected plans. People and FTE are the closing balances in the last shared month. Cards show each plan’s own full horizon. Project risks and staffing gaps use those full horizons. Whole hires round up independently per team and exclude unresolved deadlines.
+- **Monthly spend and staffing** shows the expense and workforce for every shared month. A positive change means more cost, people or FTE than the active plan. For example, a half-time employee joining on March 1 at $120,000 annual full-time base pay adds one person, 0.5 FTE and $5,000 of March salary before other costs. The running difference starts at the first shared month. A missing February price leaves the running difference blank in March even if March itself is priced.
+- **Delivery by team** lists project effort, target dates and estimated completion for each team. The delivery CSV includes remaining work. Each plan keeps its own delivery horizon.
+
+Comparable expense differences require matching versions, confirmed assumptions and complete costs on both sides for the relevant months. **Comparison status** explains withheld differences. The summary CSV also includes **Known cost delta vs active USD** for reconciliation. A partial difference cannot establish savings.
+
+**Export comparison XLSX** includes all three comparisons plus the separate full monthly schedules, milestones and flattened assumptions. Check **Monthly comparison** for aligned months and **Comparison** for each plan’s full schedule. Stable IDs distinguish plans with repeated names. The monthly CSV includes full assumptions JSON on the first shared month for each scenario.
 
 ### Importing compensation
 
