@@ -52,6 +52,7 @@ export function simulatePortfolio(
   additional: Record<string, number> = {},
   record = false,
   calendar = createCapacityCalendar(inputs),
+  trialTeamId?: string,
 ) {
   const a = inputs.assumptions;
   const end = addMonths(a.startDate, a.horizonMonths);
@@ -157,29 +158,38 @@ export function simulatePortfolio(
     }
     return date;
   };
+  const trial = trialTeamId === undefined ? undefined : states.get(trialTeamId);
   for (const [index, day] of days.entries()) {
     if (!isWorkingDay(day) || day < statusDate) continue;
-    const pending = [...nodes].filter(([, row]) => !row.completionDate);
-    if (!pending.length) break;
+    // A staffing trial asks only whether this team's in-window targets all succeed.
+    // Once one is late, later work cannot change the answer. The recorded plan runs in full.
+    if (
+      trial &&
+      (trial.delivery.some((r) => r.deadline < day && !r.onTime) ||
+        trial.checkpoints.some((c) => c.targetDate < day && !c.onTime) ||
+        (trial.delivery.every((r) => r.onTime || r.deadline >= end) &&
+          trial.checkpoints.every((c) => c.onTime || c.targetDate >= end)))
+    )
+      break;
     // Freeze readiness before any team works today, avoiding team-order bias.
-    const ready = new Map(pending.map(([key]) => [key, release(key)]));
+    const ready = new Set<Delivery>();
+    let unfinished = false;
+    for (const [key, row] of nodes) {
+      if (row.completionDate) continue;
+      unfinished = true;
+      if (projects.get(row.projectId)!.startDate > day) continue;
+      const gate = release(key);
+      if (gate !== null && gate <= day) ready.add(row);
+    }
+    if (!unfinished) break;
     for (const [teamId, state] of states) {
-      if (state.delivery.every((row) => row.completionDate)) continue;
+      if (!state.delivery.some((row) => ready.has(row))) continue;
       const resources = dailyResources.get(teamId)?.[index] ?? [];
       const capacity = new Map(resources.map((r) => [r.positionId, r.personWeeks]));
       const roles = new Map(resources.map((r) => [r.positionId, r.role?.trim().toLowerCase()]));
       const pool = new Map(capacity);
       const estimate = (row: Delivery) =>
         state.estimates.find((e) => e.projectId === row.projectId)!;
-      const eligible = (row: Delivery) => {
-        const gate = ready.get(estimateKey(row.projectId, teamId));
-        return (
-          gate !== null &&
-          gate !== undefined &&
-          gate <= day &&
-          projects.get(row.projectId)!.startDate <= day
-        );
-      };
       const mark = (row: Delivery) => {
         for (const c of state.checkpoints)
           if (
@@ -197,7 +207,7 @@ export function simulatePortfolio(
         }
       };
       for (const row of state.delivery)
-        if (row.remaining <= epsilon && !row.completionDate && eligible(row)) mark(row);
+        if (row.remaining <= epsilon && !row.completionDate && ready.has(row)) mark(row);
       const consume = (row: Delivery, available: Map<string, number>, extra = 0) => {
         const role = estimate(row).requiredRole?.trim().toLowerCase();
         const eligibleResources = [...available].filter(([id]) => !role || roles.get(id) === role);
@@ -227,7 +237,11 @@ export function simulatePortfolio(
         return (used * supplemental) / total;
       };
       for (const row of state.delivery) {
-        if (estimate(row).allocationMode !== 'manual' || row.remaining <= epsilon || !eligible(row))
+        if (
+          estimate(row).allocationMode !== 'manual' ||
+          row.remaining <= epsilon ||
+          !ready.has(row)
+        )
           continue;
         const reserved = new Map<string, number>();
         for (const x of inputs.allocations ?? []) {
@@ -254,7 +268,7 @@ export function simulatePortfolio(
             5
           : 0;
       for (const row of state.delivery)
-        if (estimate(row).allocationMode !== 'manual' && row.remaining > epsilon && eligible(row))
+        if (estimate(row).allocationMode !== 'manual' && row.remaining > epsilon && ready.has(row))
           extra -= consume(row, pool, extra);
     }
   }

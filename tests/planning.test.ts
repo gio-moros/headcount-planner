@@ -77,6 +77,123 @@ const change: WhatIfChange = {
   hireDelay: 0,
   priority: null,
 };
+describe('staffing searches across handoffs', () => {
+  it.each([
+    [1, 1],
+    [1.000000005, 1],
+    [1.000001, null],
+  ] as const)('respects a last-day handoff with %s upstream weeks', (effort, expected) => {
+    const s = fixture();
+    s.projects[0]!.deadline = '2027-01-11';
+    s.estimates[0]!.personWeeks = effort;
+    s.estimates[1]!.personWeeks = 0.4;
+    s.dependencies = [{ ...dependency(), lagDays: 2 }];
+    const f = calculateForecast(s);
+    expect(f.staffingGaps[1]!.additionalFte).toBe(expected);
+    expect(f.delivery[1]!.completionDate).toBe(expected === null ? '2027-01-15' : '2027-01-12');
+    expect(f.monthlyCosts).toEqual(calculateForecast(s, { staffing: false }).monthlyCosts);
+  });
+
+  it('allows a checkpoint to unlock work before an oversized predecessor finishes', () => {
+    const s = fixture();
+    s.projects[0]!.deadline = '2027-01-11';
+    s.estimates[0]!.personWeeks = 10;
+    s.estimates[1]!.personWeeks = 0.4;
+    s.milestones = [
+      {
+        id: 'early',
+        projectId: 'p',
+        name: 'Interface',
+        teamId: 'a',
+        description: '',
+        owner: '',
+        effortPercent: 10,
+        targetDate: '2027-01-08',
+        status: 'planned',
+        completedDate: null,
+      },
+    ];
+    s.dependencies = [
+      { ...dependency(), predecessorTeamId: null, predecessorMilestoneId: 'early' },
+    ];
+    expect(calculateForecast(s).staffingGaps[1]!.additionalFte).toBe(1);
+  });
+
+  it('lets hires accelerate both parts of a same-team dependency', () => {
+    const s = fixture();
+    s.projects[0]!.deadline = '2027-01-11';
+    s.projects.push({ ...s.projects[0]!, id: 'next', priority: 2 });
+    s.estimates.push({ ...s.estimates[0]!, id: 'next', projectId: 'next' });
+    s.dependencies = [{ ...dependency(), projectId: 'next', teamId: 'a' }];
+    expect(calculateForecast(s).staffingGaps[0]!.additionalFte).toBe(0.7);
+  });
+
+  it('ignores infeasible handoffs outside the horizon while solving an earlier gap', () => {
+    const s = fixture();
+    s.projects[0]!.deadline = '2027-01-08';
+    s.estimates[1]!.personWeeks = 1.5;
+    s.projects.push({ ...s.projects[0]!, id: 'later', deadline: '2027-04-01', priority: 2 });
+    s.estimates.push(
+      ...s.estimates.map((e) => ({
+        ...e,
+        id: e.id + '-later',
+        projectId: 'later',
+        personWeeks: 100,
+      })),
+    );
+    s.dependencies = [{ ...dependency(), projectId: 'later', predecessorProjectId: 'later' }];
+    const f = calculateForecast(s);
+    expect(f.staffingGaps[1]!.additionalFte).toBe(0.5);
+    expect(f.delivery.find((d) => d.projectId === 'later' && d.teamId === 'b')!.onTime).toBeNull();
+  });
+
+  it('keeps testing a milestone when the final delivery falls outside the horizon', () => {
+    const s = fixture();
+    s.projects[0]!.deadline = '2027-04-01';
+    s.estimates[1]!.personWeeks = 3;
+    s.milestones = [
+      {
+        id: 'early',
+        projectId: 'p',
+        name: 'Interface',
+        teamId: 'b',
+        description: '',
+        owner: '',
+        effortPercent: 50,
+        targetDate: '2027-01-10',
+        status: 'planned',
+        completedDate: null,
+      },
+    ];
+    const f = calculateForecast(s);
+    expect(f.staffingGaps[1]!.additionalFte).toBe(0.5);
+    expect(f.delivery[1]!.completionDate).toBe('2027-01-22');
+  });
+
+  it('does not stop a trial for a different team’s missed target or future work', () => {
+    const s = fixture();
+    s.estimates.pop();
+    s.projects[0]!.deadline = '2027-01-04';
+    s.projects.push({
+      ...s.projects[0]!,
+      id: 'later',
+      startDate: '2027-02-01',
+      deadline: '2027-02-05',
+    });
+    s.estimates.push({
+      ...s.estimates[0]!,
+      id: 'later',
+      teamId: 'b',
+      projectId: 'later',
+      personWeeks: 2.1,
+    });
+    s.dependencies = [{ ...dependency(), projectId: 'later', lagDays: 3 }];
+    const f = calculateForecast(s);
+    expect(f.staffingGaps[1]!.additionalFte).toBe(1.1);
+    expect(f.delivery[1]!.completionDate).toBe('2027-02-15');
+  });
+});
+
 describe('planning expansion', () => {
   it('sequences team handoffs without changing costs or duplicating capacity', () => {
     const s = fixture();

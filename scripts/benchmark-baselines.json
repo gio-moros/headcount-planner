@@ -1,5 +1,10 @@
 {
   "recordedFrom": "647de0a before indexing changes; deterministic synthetic inputs",
+  "handoffPressure": {
+    "recordedFrom": "dcf7543 with engine 2.1.1, all teams under deadline pressure",
+    "36": "99e1fc69841be6723884b739925c39747e842b6392eccb2b7151ac51fb0b1909",
+    "100": "b445139dd5a9a203ce5f4dbf0147a91ea7b1276f92dc1310d2ef269419a83cbc"
+  },
   "forecasts": {
     "standard": {
       "2.0.0": "faa547dc25d65a700f8f534c6d484a430d49d49140400257fb5ff723b7772bee",
