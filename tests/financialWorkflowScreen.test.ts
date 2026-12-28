@@ -38,11 +38,13 @@ vi.mock('lucide-react-native', () =>
       'UserPlus',
       'ArrowDownToLine',
       'LockKeyhole',
+      'Download',
     ].map((name) => [name, () => null]),
   ),
 );
 vi.mock('expo-router', () => ({ router: { push: vi.fn() }, useLocalSearchParams: () => ({}) }));
 vi.mock('../src/ui/Select', () => import('../src/ui/Select.web'));
+vi.mock('../src/ui/FilePicker', () => ({ FilePicker: () => null }));
 vi.mock('../src/domain/transfers', async (original) => {
   const actual = await original<typeof import('../src/domain/transfers')>();
   return {
@@ -59,9 +61,10 @@ import Teams from '../src/screens/Teams';
 import Projects from '../src/screens/Projects';
 import Hiring from '../src/screens/Hiring';
 import Scenarios from '../src/screens/Scenarios';
+import Settings from '../src/screens/Settings';
 
 let current: ReturnType<typeof usePlanner>;
-const screens = { Teams, Projects, Hiring, Scenarios };
+const screens = { Teams, Projects, Hiring, Scenarios, Settings };
 function Workflow() {
   current = usePlanner();
   const [page, setPage] = useState<keyof typeof screens>('Teams');
@@ -127,6 +130,78 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+});
+
+it('keeps an unpriced role unpriced through a level edit, hiring and reload', async () => {
+  const view = mount();
+  await waitFor(() => expect(current.scenario?.id).toBe('baseline'));
+  fireEvent.click(screen.getByRole('button', { name: 'New team' }));
+  await fill('Team name', 'Payments');
+  await save();
+  fireEvent.click(screen.getByRole('button', { name: 'Go to Settings' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Role defaults' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add role default' }));
+  await fill('Role name', 'Engineer');
+  await save();
+  expect(current.scenario!.inputs.assumptions.roleDefaults[0]!.annualSalary).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  await fill('Level', 'L4');
+  await save();
+  expect(current.scenario!.inputs.assumptions.roleDefaults[0]).toMatchObject({
+    annualSalary: null,
+    level: 'L4',
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Go to Hiring' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Propose hires' }));
+  await fill('Expected start date', '2027-01-01');
+  await save('Create proposals');
+  expect(current.forecast!.monthlyCosts.every((m) => m.complete)).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Plan hire' }));
+  await waitFor(() => expect(current.forecast!.monthlyCosts[0]!.complete).toBe(false));
+  view.unmount();
+  mount();
+  await waitFor(() => expect(current.scenario?.id).toBe('baseline'));
+  expect(current.scenario!.inputs.positions[0]).toMatchObject({
+    annualSalary: null,
+    role: 'Engineer',
+    level: 'L4',
+    status: 'planned',
+  });
+  expect(current.forecast!.monthlyCosts.map((m) => m.complete)).toEqual([false, false, false]);
+});
+
+it('reprices only the requested months, retains explicit overrides and flags a cleared rate after reload', async () => {
+  const view = mount();
+  await waitFor(() => expect(current.scenario?.id).toBe('baseline'));
+  fireEvent.click(screen.getByRole('button', { name: 'New team' }));
+  await fill('Team name', 'Payments');
+  await save();
+  fireEvent.click(screen.getByRole('button', { name: 'Add position' }));
+  await fill('Start date', '2027-01-01');
+  await fill('Annual full-time salary', '120000');
+  await fill('Compensation currency', 'CAD');
+  await save();
+  expect(current.forecast!.monthlyCosts.every((m) => !m.complete)).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Go to Settings' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Exchange rates' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add currency' }));
+  await fill('Source currency', 'cad');
+  await fill('Default rate for blank months', '0.7');
+  await fill('2027-02 rate', '0.75');
+  await save();
+  expect(current.forecast!.monthlyCosts.map((m) => m.total)).toEqual([7000, 7500, 7000]);
+  fireEvent.click(screen.getByRole('button', { name: 'Edit CAD' }));
+  await fill('2027-02 rate', '');
+  await fill('2027-03 rate', '0.77');
+  await save();
+  view.unmount();
+  mount();
+  await waitFor(() => expect(current.scenario?.id).toBe('baseline'));
+  expect(current.forecast!.monthlyCosts.map((m) => [m.total, m.complete])).toEqual([
+    [7000, true],
+    [0, false],
+    [7700, true],
+  ]);
 });
 
 it('connects team/project forms, staffing proposals, scenario copies and financial exports', async () => {

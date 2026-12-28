@@ -1,5 +1,6 @@
 import Papa from 'papaparse';
 import Decimal from 'decimal.js';
+import { isSupportedDecimal } from './decimalInput';
 import { attributeCosts, planningExportRows, projectEconomics } from './planning';
 import type { Expense, Forecast, Position, Scenario, ScenarioInputs } from './types';
 import { newPosition, uid } from './sample';
@@ -94,14 +95,9 @@ export function previewImport(
           throw new Error(`${key} is required`);
         }
         const value = r[key];
-        const n = Number(value);
-        if (
-          !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value) ||
-          !Number.isFinite(n) ||
-          !new Decimal(value).eq(n)
-        )
+        if (!isSupportedDecimal(value))
           throw new Error(`${key} must be a decimal number within supported precision`);
-        return n;
+        return Number(value);
       };
       if (kind === 'positions') {
         const position: Position = {

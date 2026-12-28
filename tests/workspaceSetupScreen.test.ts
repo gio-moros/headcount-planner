@@ -72,16 +72,21 @@ it('reloads invitations after an account change and ignores an older response', 
 });
 
 it('shows failed invitation loading and offers a retry', async () => {
-  mocks.rpc.mockResolvedValueOnce({
-    data: null,
-    error: { message: 'Invitation service unavailable' },
-  });
+  const first = deferred<{ data: null; error: { message: string } }>();
+  const retry = deferred<ReturnType<typeof invited>>();
+  mocks.rpc.mockReturnValueOnce(first.promise).mockReturnValueOnce(retry.promise);
   render(React.createElement(WorkspaceSetup));
-  await screen.findByText('Invitation service unavailable');
-  mocks.rpc.mockResolvedValueOnce(invited('Recovered workspace'));
+  expect(screen.getByText('Loading invitations…')).toBeTruthy();
+  await act(async () =>
+    first.resolve({ data: null, error: { message: 'Invitation service unavailable' } }),
+  );
+  expect(screen.getByText('Invitation service unavailable')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Reload invitations' }));
-  await screen.findByText('Recovered workspace · editor');
+  expect(mocks.rpc).toHaveBeenCalledTimes(2);
+  expect(screen.getByText('Loading invitations…')).toBeTruthy();
   expect(screen.queryByText('Invitation service unavailable')).toBeNull();
+  await act(async () => retry.resolve(invited('Recovered workspace')));
+  expect(screen.getByText('Recovered workspace · editor')).toBeTruthy();
 });
 
 it('handles a rejected invitation request and recovers to an empty list', async () => {

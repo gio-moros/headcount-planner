@@ -23,10 +23,16 @@ Unentered scope, stale progress and missing compensation/FX remain visible. Past
 5. In **Projects → Open plan → Add milestone**, define each delivery checkpoint's name, deliverable/acceptance criteria, owner, target date, and status. Scope it to one team or all participating teams, then set the cumulative percentage of current remaining effort needed to reach it. For example, a 50% checkpoint on an eight-person-week estimate is reached after four person-weeks of allocated work. View milestone forecasts and risks in the delivery plan; export that project's milestones to CSV. Complete milestones with a recorded date, and separately update remaining team effort as work is done.
 6. Review team capacity gaps in **Hiring plan**. Open milestone targets and final project deadlines both inform the required capacity. Create proposals, edit roles/costs, then convert proposals into planned hires. Proposals have no financial or delivery impact before conversion. Explicitly assign new hires to any work using assigned-position mode.
 7. Add software, recruiting, equipment, and other costs in **Financial forecast**. Filter by team and view monthly, quarterly, or yearly expense.
-8. Create independent alternatives or read-only review snapshots. Compare spending over the scenarios' overlapping months; delivery and headcount retain each scenario's horizon.
+8. Create independent alternatives or read-only review snapshots. Compare spending over the overlapping months and staffing at the last shared month-end. Each plan also shows its own full-period cost and delivery forecast.
 9. Import validated CSVs through Settings or export CSV/XLSX reports. CSV team references accept an unambiguous name, stable ID, or code. Workbook sheets include a team directory with IDs/codes, monthly forecast, cost detail, capacity, delivery, staffing gaps, warnings, assumptions, saved resource assignments, position capacity, monthly position contributions per project/team, project plans/owners, team estimates/deliverables, and milestones. Resource CSV exports contain all scenario contributions. Comparison workbooks include each scenario's monthly values, milestone forecasts, and assumptions.
 
 The overview budget uses labeled bars with amounts and percentage shares rather than a color legend. It shows the five largest teams, an aggregated remainder, and shared costs separately. Expand to see every named team in a scrollable list. Archived teams' financial obligations remain included. Team codes are unique within a scenario, including archived teams; duplicating a team clears its code so you can give the copy a new one. Existing plans without codes remain valid.
+
+### Check compensation and exchange rates
+
+In **Settings → Role defaults**, leave the salary empty when it is unknown. A zero means an explicit zero salary. Changing the level keeps an unknown salary blank. A proposal only affects the forecast after conversion to a planned hire. Changing a default leaves existing positions and proposals unchanged.
+
+In **Settings → Exchange rates**, enter USD per unit of the original currency. Use **Add currency** for a new code and **Edit** for an existing one. Enter a positive default to fill blank months or supply individual rates. A monthly rate takes priority over the default. Clear the monthly rate and leave the default blank to mark the rate missing. Only the displayed months change. Check pay and rate assumptions against the approved source before relying on a comparison.
 
 ### Recover from a save or access problem
 

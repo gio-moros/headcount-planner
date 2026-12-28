@@ -163,6 +163,15 @@ export default function Settings() {
         const code = v.currency.toUpperCase().trim();
         if (!/^[A-Z]{3}$/.test(code) || code === 'USD')
           throw new Error('Enter a three-letter non-USD currency.');
+        if (currency !== code && currencies.includes(code))
+          throw new Error(`${code} already has saved rates. Choose Edit ${code} to change them.`);
+        if (v.defaultRate !== '' && Number(v.defaultRate) <= 0)
+          throw new Error('The default exchange rate must be greater than zero.');
+        if (!currency && v.defaultRate === '' && months.every((m) => v[m] === ''))
+          throw new Error('Enter a default rate or at least one monthly rate.');
+        for (const m of months)
+          if (v[m] !== '' && Number(v[m]) <= 0)
+            throw new Error(`The ${m} exchange rate must be greater than zero.`);
         await update((d) => {
           months.forEach((m) => {
             const value = v[m] !== '' ? v[m] : v.defaultRate;
@@ -197,8 +206,9 @@ export default function Settings() {
             id: role?.id ?? uid(),
             name: v.name,
             level: v.level,
-            annualSalary: v.annualSalary === '' ? null : Number(v.annualSalary),
-            currency: v.currency.toUpperCase(),
+            annualSalary:
+              v.annualSalary == null || v.annualSalary === '' ? null : Number(v.annualSalary),
+            currency: v.currency.trim().toUpperCase(),
           };
           d.assumptions.roleDefaults = role
             ? d.assumptions.roleDefaults.map((r) => (r.id === role.id ? item : r))

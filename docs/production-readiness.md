@@ -6,7 +6,7 @@ The [system audit](system-audit.md) is the current findings and pending-work rec
 
 ## Current engineering evidence
 
-- 473 unit/component/PGlite tests passed. Application coverage measured 86.60% of statements, 80.46% of branches, 80.82% of functions and 87.53% of lines. Domain modules reached 98.92% statements, 94.64% branches, 100% functions and 100% lines. The browser and real backend suites are tracked separately.
+- 486 unit/component/PGlite tests passed. Application coverage measured 87.47% of statements, 81.46% of branches, 82.17% of functions and 88.45% of lines. Domain modules reached 98.93% statements, 94.65% branches, 100% functions and 100% lines. The browser and real backend suites are tracked separately.
 - 56 real local Supabase tests across Auth, PostgREST, database policies/RPCs, CloudRepository and connected workflows. Tests cover owner/editor/viewer/outsider isolation, invitations, last-owner protection, null/stale/concurrent revisions, immutable snapshots, independent alternatives, invalid inputs and revoked sessions.
 - A 36-team backend case round-trips 540 KB of scenario inputs and accepts exactly one of two simultaneous same-revision saves. Small-sample read/write measurements are retained separately from correctness assertions.
 - Sixteen forecast contracts across four supported engines and eight financial/efficiency report contracts preserve pre-optimization results. Measured 100-team calculation time improved from about 25 seconds to about 4 seconds locally. See the audit for hardware, workload and limitations.
@@ -16,7 +16,7 @@ The [system audit](system-audit.md) is the current findings and pending-work rec
 
 CI runs quality checks, application and domain coverage, eleven demo browser journeys, shared-backend/recovery checks, performance contracts and Docker verification. Required **Release checks** succeeds only if all six jobs pass. **CodeQL** and **Dependency review** are also required on the protected main branch; direct/force pushes are blocked. Secret scanning, push protection and private vulnerability reporting are enabled. Review open repository alerts separately. The updated lockfile passes a full npm audit.
 
-Main at `a4d190f` passed [full verification](https://github.com/gio-moros/headcount-planner/actions/runs/52386646996) and [security checks](https://github.com/gio-moros/headcount-planner/actions/runs/52386647165) after [PR 25](https://github.com/gio-moros/headcount-planner/pull/25). For a newer revision, inspect the [current checks](https://github.com/gio-moros/headcount-planner/actions/workflows/verify.yml) on that exact commit.
+Main at `44dde65` passed [full verification](https://github.com/gio-moros/headcount-planner/actions/runs/52390020508) and [security checks](https://github.com/gio-moros/headcount-planner/actions/runs/52390020509) after [PR 26](https://github.com/gio-moros/headcount-planner/pull/26). For a newer revision, inspect the [current checks](https://github.com/gio-moros/headcount-planner/actions/workflows/verify.yml) on that exact commit.
 
 ## Financial model contract
 

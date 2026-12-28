@@ -96,6 +96,18 @@ it.each(['select', 'checkbox'] as const)(
   },
 );
 
+it.each(['   ', '0x100', '10000000000000000.01', '1e-500'])(
+  'rejects numeric input that would silently change value (%s)',
+  (value) => {
+    const save = vi.fn(async () => {});
+    mount(save);
+    fireEvent.change(screen.getByLabelText('Salary'), { target: { value } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(save).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert').textContent).toContain('Salary');
+  },
+);
+
 it('announces validation failures, retains entered values and allows correction', async () => {
   const save = vi.fn(async () => {});
   const trigger = mount(save);
