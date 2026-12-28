@@ -6,7 +6,7 @@ The [system audit](system-audit.md) is the current findings and pending-work rec
 
 ## Current engineering evidence
 
-- 438 unit/component/PGlite tests, with domain coverage of 98.88% statements, 93.91% branches, 100% functions and 100% lines. These percentages cover domain modules, not the entire application.
+- 439 unit/component/PGlite tests, with domain coverage of 98.88% statements, 93.91% branches, 100% functions and 100% lines. These percentages cover domain modules, not the entire application.
 - 56 real local Supabase tests across Auth, PostgREST, database policies/RPCs, CloudRepository and connected workflows. Tests cover owner/editor/viewer/outsider isolation, invitations, last-owner protection, null/stale/concurrent revisions, immutable snapshots, independent alternatives, invalid inputs and revoked sessions.
 - A 36-team backend case round-trips 540 KB of scenario inputs and accepts exactly one of two simultaneous same-revision saves. Small-sample read/write measurements are retained separately from correctness assertions.
 - Sixteen forecast contracts across four supported engines and eight financial/efficiency report contracts preserve pre-optimization results. Measured 100-team calculation time improved from about 25 seconds to about 4 seconds locally. See the audit for hardware, workload and limitations.

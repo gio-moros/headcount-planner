@@ -29,6 +29,8 @@ PGlite runs selected SQL migrations with simulated identities. It does not repla
 
 The [financial model](financial-model.md) specifies the 20-person-week capacity case and $120,000 plus 20% employer-cost case. Tests also cover overlapping priority allocation, zero/part-time capacity, hiring lead time and ramp-up, transfers, effective compensation, leap-year proration, unknown costs/FX, exact attribution, milestones and historical engine compatibility.
 
+The [large import reconciliation](../tests/importReconciliation.test.ts) uses integer cents and exact fractions to check synthetic USD and CAD contracts for 100 teams. It prices 800 positions and 300 expenses from January 2027 through December 2028, including partial months, leap day, proposals, one-time costs, variable FX, and hourly and fixed fees. Every imported row, monthly category, monthly export value and quarterly and annual closing balance must agree. The expected 24-month cost is $32,661,030.59.
+
 The shared import workflow previews a half-time employee and a contractor starting mid-month. The preview adds $31,450 over three months to a plan already costing $12,300 per month. After saving and reloading, the monthly values must be $24,450, $21,950 and $21,950. The demo browser journey checks a 51-row file with an unpriced final position and rejects a row with conflicting compensation terms.
 
 Authorization tests check owner/editor/viewer/outsider behavior, owner-managed membership, last-owner protection, null/stale revisions, snapshot immutability and independent copies. A new permission fix must be demonstrated through an authenticated API call, not only a hidden button.
