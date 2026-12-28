@@ -13,14 +13,7 @@ function setup() {
   console.log(
     'Starting the project’s local Supabase services. The first start downloads container images.',
   );
-  execFileSync('supabase', ['start'], {
-    stdio: ['ignore', 'pipe', 'pipe'],
-    maxBuffer: 20 * 1024 * 1024,
-  });
-  console.log('Applying pending local migrations without resetting existing data.');
-  execFileSync('supabase', ['db', 'push', '--local', '--yes'], {
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
+  execFileSync('sh', ['scripts/start-local-supabase.sh'], { stdio: 'inherit' });
   const config = localSupabase();
   const preserved = previous
     .split('\n')
@@ -44,7 +37,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     // CLI output can contain privileged local keys; do not forward it into logs.
     console.error(
       error.status !== undefined
-        ? `Local Supabase command failed (exit ${error.status}). Check Docker and run supabase start directly for diagnostics.`
+        ? `Local Supabase command failed (exit ${error.status}). Check Docker and the local development guide.`
         : error.message,
     );
     process.exitCode = 1;

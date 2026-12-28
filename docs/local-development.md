@@ -28,7 +28,7 @@ npm run build
 npm run preview
 ```
 
-The setup applies pending migrations without resetting data and writes only the public API URL and anon key to ignored `.env.local`. It preserves unrelated environment settings and refuses to overwrite a hosted URL. This project uses separate ports so it can coexist with another local Supabase project:
+The launcher needs a POSIX shell. Use WSL2 on Windows. Both development launchers verify [local-only backend ports](docker-development.md#local-backend-network) before applying migrations. The setup applies pending migrations without resetting data and writes only the public API URL and anon key to ignored `.env.local`. It preserves unrelated environment settings and refuses to overwrite a hosted URL. This project uses separate ports so it can coexist with another local Supabase project:
 
 - App: `http://127.0.0.1:4173`
 - Supabase API: `http://127.0.0.1:55421`

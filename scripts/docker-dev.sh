@@ -24,10 +24,7 @@ if [ "$mode" = up ]; then
   chmod 600 "$cli_log"
   trap 'rm -f "$cli_log"' EXIT
   trap 'exit 130' HUP INT TERM
-  if ! supabase start >"$cli_log" 2>&1 || ! supabase db push --local --yes >"$cli_log" 2>&1; then
-    echo 'Local Supabase setup failed. Check Docker and run the Supabase CLI locally for diagnostics.' >&2
-    exit 1
-  fi
+  sh scripts/start-local-supabase.sh
   if ! supabase status -o json >"$cli_log" 2>/dev/null; then
     echo 'Could not read local Supabase status.' >&2
     exit 1

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Restrict the four local Supabase services with published ports to localhost in both launchers. Check actual Docker bindings before migrations and keep older stacks intact until a scoped restart.
+
 - Engine 2.1.2 fixes an apparent FTE change when people move between teams. Closing balances now use the contracted amounts before team rounding. Apply migration 010 before saving new reviews. Existing reviews retain their original balances.
 
 - Keep unconfirmed saves visible on the affected plan and warn when a comparison includes it. Validate shared write responses and offer recovery after timeouts or lost confirmations. Add real database and browser checks for recovering a single committed charge.
