@@ -28,7 +28,7 @@ beforeEach(() => {
   mkdirSync(join(directory, '_expo/static/css'), { recursive: true });
   writeFileSync(join(directory, 'index.html'), index);
   writeFileSync(join(directory, css), 'body {}');
-  writeFileSync(join(directory, entry), 'main()');
+  writeFileSync(join(directory, entry), 'main(' + JSON.stringify(lazy) + ')');
   writeFileSync(join(directory, lazy), 'client(' + JSON.stringify(Object.values(env)) + ')');
   for (const name of ['_headers', '_redirects'])
     copyFileSync(join('public', name), join(directory, name));
@@ -113,3 +113,19 @@ it.each([
     await expect(verifyDeployment(release, origin, request)).rejects.toThrow(reason);
   },
 );
+
+it('follows deferred worker references and rejects a partially published bundle', () => {
+  const worker = '/_expo/static/js/web/forecast-test.js';
+  writeFileSync(
+    join(directory, lazy),
+    'client(' + JSON.stringify(Object.values(env)) + ');worker(' + JSON.stringify(worker) + ')',
+  );
+  expect(() => inspectRelease(directory, env)).toThrow('worker asset');
+  writeFileSync(join(directory, worker), 'runWorker()');
+  expect(inspectRelease(directory, env).assets.has(worker)).toBe(true);
+});
+
+it('cannot use public settings left over in an unreachable script', () => {
+  writeFileSync(join(directory, entry), 'main()');
+  expect(() => inspectRelease(directory, env)).toThrow('backend configuration');
+});

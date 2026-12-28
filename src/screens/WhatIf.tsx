@@ -5,11 +5,13 @@ import { useLocalSearchParams } from 'expo-router';
 import { AssumptionsNotice } from '../ui/AssumptionsNotice';
 import { usePlanner } from '../data/PlannerContext';
 import { spendingDifference } from '../domain/comparison';
-import { calculateForecast, ENGINE_VERSION } from '../domain/forecast';
+import { ENGINE_VERSION } from '../domain/versions';
+import { useForecastBatch } from '../data/useForecastBatch';
+import { ForecastProgress } from '../ui/ForecastProgress';
 import { applyWhatIf, estimateCase, projectEconomics, type WhatIfChange } from '../domain/planning';
 import { projectPlanSummary, projectsAtRisk } from '../domain/projectPlanning';
 import { addDays, daysBetween } from '../domain/dates';
-import type { Forecast, ScenarioInputs } from '../domain/types';
+import type { ScenarioInputs } from '../domain/types';
 import { exportWorkbook } from '../domain/transfers';
 import { Banner, Button, DataTable, FormDialog, T, type FormConfig } from '../ui/primitives';
 import { financialMoney, styles } from '../ui/theme';
@@ -17,7 +19,6 @@ type Preview = {
   sourceId: string;
   revision: number;
   inputs: ScenarioInputs;
-  forecast: Forecast;
   change: WhatIfChange;
 };
 export default function WhatIf() {
@@ -29,34 +30,55 @@ function ScenarioWhatIf() {
   const { scenario, forecast, canCreate, saving, createAlternative } = usePlanner();
   const [form, setForm] = useState<FormConfig | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
-  const [cases, setCases] = useState<{
+  const [estimates, setEstimates] = useState<{
     revision: number;
-    rows: { name: string; inputs: ScenarioInputs; forecast: Forecast }[];
+    rows: { name: string; inputs: ScenarioInputs }[];
   } | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const currentForecast = useMemo(
+  const stale = preview?.sourceId !== scenario?.id || preview?.revision !== scenario?.revision;
+  const baselineTasks = useMemo(
     () =>
       scenario && forecast && forecast.version !== ENGINE_VERSION
-        ? calculateForecast(scenario.inputs)
-        : forecast,
+        ? [{ inputs: scenario.inputs, version: ENGINE_VERSION }]
+        : [],
     [scenario, forecast],
   );
+  const current = useForecastBatch(baselineTasks);
+  const previewTasks = useMemo(
+    () => (preview && !stale ? [{ inputs: preview.inputs, version: ENGINE_VERSION }] : []),
+    [preview, stale],
+  );
+  const projection = useForecastBatch(previewTasks);
+  const projected = projection.forecasts?.[0];
+  const rangeTasks = useMemo(
+    () =>
+      estimates && estimates.revision === scenario?.revision
+        ? estimates.rows.map(({ inputs }) => ({ inputs, version: ENGINE_VERSION, staffing: false }))
+        : [],
+    [estimates, scenario?.revision],
+  );
+  const ranges = useForecastBatch(rangeTasks);
+  const cases =
+    estimates && rangeTasks.length && ranges.forecasts
+      ? estimates.rows.map((row, i) => ({ ...row, forecast: ranges.forecasts![i]! }))
+      : null;
   const previewCosts = useMemo(
     () =>
       new Map(
-        preview
-          ? projectEconomics(preview.inputs, preview.forecast).map(
+        preview && projected
+          ? projectEconomics(preview.inputs, projected).map(
               (row) => [row.project.id, row.cost] as const,
             )
           : [],
       ),
-    [preview],
+    [preview, projected],
   );
-  if (!scenario || !forecast || !currentForecast) return null;
+  if (!scenario || !forecast) return null;
+  if (!current.forecasts)
+    return <ForecastProgress label="Recalculating on the current model…" {...current} />;
   const s = scenario.inputs;
-  const f = currentForecast;
-  const stale = preview?.sourceId !== scenario.id || preview?.revision !== scenario.revision;
+  const f = current.forecasts[0] ?? forecast;
   const defaults: WhatIfChange = {
     teamId: s.teams.some((team) => team.id === params.teamId) ? params.teamId : '',
     projectId: s.projects.some((project) => project.id === params.projectId && !project.archived)
@@ -212,36 +234,24 @@ function ScenarioWhatIf() {
           equipmentCost: Number(v.equipmentCost ?? 0),
         };
         const inputs = applyWhatIf(s, change);
-        const calculated = calculateForecast(inputs);
         setPreview({
           sourceId: scenario.id,
           revision: scenario.revision,
           inputs,
-          forecast: calculated,
           change,
         });
         setError('');
       },
     });
-  const evaluateRanges = async () => {
-    setBusy(true);
-    setError('');
-    try {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-      setCases({
-        revision: scenario.revision,
-        rows: (['optimistic', 'expected', 'pessimistic'] as const).map((name) => {
-          const inputs = estimateCase(s, name);
-          return { name, inputs, forecast: calculateForecast(inputs, { staffing: false }) };
-        }),
-      });
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
+  const evaluateRanges = () => {
+    setEstimates({
+      revision: scenario.revision,
+      rows: (['optimistic', 'expected', 'pessimistic'] as const).map((name) => ({
+        name,
+        inputs: estimateCase(s, name),
+      })),
+    });
   };
-  const projected = preview?.forecast;
   const difference =
     projected && preview
       ? spendingDifference(
@@ -281,6 +291,9 @@ function ScenarioWhatIf() {
             </Button>
           )}
         </View>
+        {preview && !stale && !projected && (
+          <ForecastProgress label="Calculating preview…" {...projection} />
+        )}
         {preview && stale && (
           <Banner>
             The source plan changed. Recalculate this preview before saving or exporting.
@@ -413,25 +426,34 @@ function ScenarioWhatIf() {
           review → Effort & role. An estimate with no range uses its expected effort in every case.
           These are scenarios, not probability or confidence intervals.
         </T>
-        <Button disabled={busy} variant="secondary" onPress={() => void evaluateRanges()}>
-          {busy ? 'Calculating…' : 'Compare estimate cases'}
-        </Button>
-        {cases && cases.revision !== scenario.revision && (
+        {rangeTasks.length > 0 && !ranges.forecasts ? (
+          <>
+            <ForecastProgress label="Calculating estimate cases…" {...ranges} />
+            <Button variant="secondary" onPress={() => setEstimates(null)}>
+              Cancel comparison
+            </Button>
+          </>
+        ) : (
+          <Button variant="secondary" onPress={evaluateRanges}>
+            Compare estimate cases
+          </Button>
+        )}
+        {estimates && estimates.revision !== scenario.revision && (
           <Banner>The plan changed. Recalculate the effort cases.</Banner>
         )}
-        {cases && cases.revision === scenario.revision && (
+        {cases && (
           <>
             <DataTable
               minWidth={900}
               columns={[
                 { label: 'Project', flex: 1.5 },
-                ...cases.rows.map((r) => ({ label: `${r.name} completion` })),
+                ...cases.map((r) => ({ label: `${r.name} completion` })),
               ]}
               rows={s.projects
                 .filter((p) => !p.archived)
                 .map((p) => [
                   p.name,
-                  ...cases.rows.map(
+                  ...cases.map(
                     (r) =>
                       projectPlanSummary(r.inputs, r.forecast, p).completionDate ?? 'Unresolved',
                   ),
@@ -445,7 +467,7 @@ function ScenarioWhatIf() {
                 { label: 'Project-allocated cost' },
                 { label: 'Cost completeness' },
               ]}
-              rows={cases.rows.map((r) => [
+              rows={cases.map((r) => [
                 r.name,
                 financialMoney(r.forecast.monthlyCosts.at(-1)?.cumulative ?? 0),
                 financialMoney(

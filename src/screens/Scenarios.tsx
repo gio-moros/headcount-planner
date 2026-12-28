@@ -2,7 +2,10 @@ import React, { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { ArrowDownToLine, Check, Copy, LockKeyhole, Plus } from 'lucide-react-native';
 import { usePlanner } from '../data/PlannerContext';
-import { calculateScenarioForecast, ENGINE_VERSION } from '../domain/forecast';
+import { ENGINE_VERSION } from '../domain/versions';
+import { scenarioTask } from '../data/forecastTask';
+import { useForecastBatch } from '../data/useForecastBatch';
+import { ForecastProgress } from '../ui/ForecastProgress';
 import { compareScenarios } from '../domain/comparison';
 import {
   comparisonDeliveryRows,
@@ -40,15 +43,20 @@ export default function Scenarios() {
   const [error, setError] = useState('');
   const [exporting, setExporting] = useState(false);
   const [csvView, setCsvView] = useState('summary');
-  const calculations = useMemo(
-    () =>
-      scenarios.map((s) => ({
-        scenario: s,
-        forecast: s === scenario && forecast ? forecast : calculateScenarioForecast(s),
-      })),
+  const alternativeTasks = useMemo(
+    () => (forecast ? scenarios.filter((s) => s !== scenario).map(scenarioTask) : []),
     [scenarios, scenario, forecast],
   );
+  const alternatives = useForecastBatch(alternativeTasks);
   if (!scenario || !forecast) return null;
+  if (!alternatives.forecasts)
+    return <ForecastProgress label="Calculating scenario comparisons…" {...alternatives} />;
+  const otherForecasts = alternatives.forecasts;
+  let index = 0;
+  const calculations = scenarios.map((s) => ({
+    scenario: s,
+    forecast: s === scenario ? forecast : otherForecasts[index++]!,
+  }));
   const comparison = compareScenarios(scenario.id, calculations);
   const commonMonths = comparison.months;
   const copy = (snapshot: boolean) =>

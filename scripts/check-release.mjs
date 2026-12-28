@@ -44,10 +44,18 @@ export function inspectRelease(directory, env) {
     .filter((path) => /\.(js|css)$/.test(path));
   if (!entries.some((path) => path.endsWith('.js')) || entries.some((path) => !assets.has(path)))
     throw new Error('Missing or unexpected Expo entry asset in index.html.');
+  // Metro references lazy routes and worker scripts from its JavaScript module maps.
+  // Walk only paths reached from this entry page so an orphaned old file cannot satisfy the check.
+  const scripts = new Set(entries.filter((path) => path.endsWith('.js')));
+  for (const path of scripts) {
+    const text = assets.get(path);
+    if (!text) throw new Error('Missing deferred JavaScript or worker asset in release.');
+    for (const match of text.matchAll(/"(\/_expo\/static\/js\/web\/[^"\s]+\.js)"/g))
+      scripts.add(match[1]);
+  }
   const values = [env.EXPO_PUBLIC_SUPABASE_URL, env.EXPO_PUBLIC_SUPABASE_ANON_KEY];
-  const matchesConfig = [...assets].some(
-    ([path, text]) =>
-      path.endsWith('.js') && values.every((value) => text.includes(JSON.stringify(value.trim()))),
+  const matchesConfig = [...scripts].some((path) =>
+    values.every((value) => assets.get(path).includes(JSON.stringify(value.trim()))),
   );
   if (!matchesConfig)
     throw new Error('The exported app does not match the requested public backend configuration.');

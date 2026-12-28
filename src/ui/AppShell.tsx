@@ -22,6 +22,7 @@ import { usePlanner } from '../data/PlannerContext';
 import { useSignOut } from '../data/useSignOut';
 import { supabase } from '../data/supabase';
 import { ENGINE_VERSION } from '../domain/forecast';
+import { ForecastProgress } from './ForecastProgress';
 import { AuthScreen, WorkspaceSetup } from './AuthScreen';
 import { Select } from './Select';
 import { Banner, Button, T } from './primitives';
@@ -391,7 +392,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             />
             {p.scenario.kind === 'snapshot' && (
               <T style={{ fontSize: 11, color: colors.amber }}>
-                Read-only · Engine {p.forecast?.version}
+                Read-only{p.forecast ? ` · Engine ${p.forecast.version}` : ''}
               </T>
             )}
           </View>
@@ -440,12 +441,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </View>
             </View>
           )}
-          {p.scenario.kind === 'snapshot' && p.forecast?.version !== ENGINE_VERSION && (
-            <Banner>
-              This review retains its earlier calculation version. Duplicate it in Scenarios to
-              recalculate an editable plan with the latest corrections. The saved review stays
-              unchanged.
-            </Banner>
+          {p.scenario.kind === 'snapshot' &&
+            p.forecast &&
+            p.forecast.version !== ENGINE_VERSION && (
+              <Banner>
+                This review retains its earlier calculation version. Duplicate it in Scenarios to
+                recalculate an editable plan with the latest corrections. The saved review stays
+                unchanged.
+              </Banner>
+            )}
+          {!p.forecast && (
+            <ForecastProgress
+              label="Calculating forecast…"
+              error={p.forecastError}
+              retry={p.retryForecast}
+            />
           )}
           {children}
         </ScrollView>

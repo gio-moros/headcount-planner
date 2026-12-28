@@ -10,7 +10,8 @@ import React, {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Session } from '@supabase/supabase-js';
 import type { Forecast, Scenario, ScenarioInputs, Workspace } from '../domain/types';
-import { calculateScenarioForecast } from '../domain/forecast';
+import { scenarioTask } from './forecastTask';
+import { useForecastBatch } from './useForecastBatch';
 import { emptyInputs } from '../domain/sample';
 import { LocalRepository, type Repository } from './repository';
 import { CloudRepository, supabase } from './supabase';
@@ -29,6 +30,8 @@ type Context = {
   scenario?: Scenario;
   selectScenario: (id: string) => void;
   forecast?: Forecast;
+  forecastError?: string;
+  retryForecast?: () => void;
   canEdit: boolean;
   canCreate: boolean;
   saving: boolean;
@@ -240,10 +243,8 @@ export function PlannerProvider({ children }: { children: React.ReactNode }) {
     const timer = setTimeout(() => setNotice(null), 5000);
     return () => clearTimeout(timer);
   }, [notice]);
-  const forecast = useMemo(
-    () => (scenario ? calculateScenarioForecast(scenario) : undefined),
-    [scenario],
-  );
+  const tasks = useMemo(() => (scenario ? [scenarioTask(scenario)] : []), [scenario]);
+  const { forecasts, error: forecastError, retry: retryForecast } = useForecastBatch(tasks);
   const perform = async (
     operation: () => Promise<Scenario>,
     message: string,
@@ -281,10 +282,7 @@ export function PlannerProvider({ children }: { children: React.ReactNode }) {
       }
     }
   };
-  const update = async (
-    mutate: (inputs: ScenarioInputs) => void,
-    message = 'Plan saved. Forecast updated.',
-  ) => {
+  const update = async (mutate: (inputs: ScenarioInputs) => void, message = 'Plan saved.') => {
     if (!scenario) throw new Error('This plan is read-only.');
     assertCurrentTarget('edit');
     const next = structuredClone(scenario.inputs);
@@ -321,7 +319,9 @@ export function PlannerProvider({ children }: { children: React.ReactNode }) {
           activeScenario.current = id;
           setSelected(id);
         },
-        forecast,
+        forecast: forecasts?.[0],
+        forecastError,
+        retryForecast,
         canEdit,
         canCreate,
         saving,

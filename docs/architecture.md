@@ -31,6 +31,14 @@ The static bundle contains only the public backend URL and publishable/anon key.
 | [`supabase/migrations/`](../supabase/migrations/)                                                                                    | Tables, policies, RPCs, immutable snapshots and audit                    |
 | [`scripts/`](../scripts/)                                                                                                            | Configuration, schema generation, local backend, recovery and benchmarks |
 
+## Large forecasts
+
+The [batch hook](../src/data/useForecastBatch.ts) dispatches the active plan, comparison alternatives, What-if previews and effort ranges to a [background worker](../src/data/forecast.worker.ts) in supporting browsers. It chooses the worker when the sum of each plan’s horizon in months multiplied by its count of positions, teams, estimates and expenses reaches 1,200. This heuristic avoids worker startup costs on small plans. It never changes a capacity or expense formula.
+
+Each batch uses a dedicated worker. One request at a time carries inputs, engine version and the optional staffing flag. Both execution paths call the same [calculation task](../src/data/forecastTask.ts). No database client or session is sent. The worker runs in the same origin and handles sensitive planning data. The app discards pending results and terminates that worker when the selected scenario, revision or account changes. The UI only publishes a complete batch tied to the current input references. A timeout after two minutes per request or a worker failure surfaces a foreground retry for that batch.
+
+Native runtimes and browsers without workers use the direct calculation path. Browser rendering, derived reports, workbook generation and storage still use the main thread. See [Expo Metro web workers](https://docs.expo.dev/versions/latest/config/metro/#web-workers) for the bundling mechanism. The release inspection follows the emitted script references, including the worker.
+
 ## Data model
 
 PostgreSQL stores workspaces, memberships, pending invitations, scenarios and audit records. A scenario row contains a revision and a validated JSON aggregate of teams, positions, effective changes, projects, per-team estimates, allocations, milestones, expenses, classifications, planning history and assumptions. The aggregate makes related changes atomic and makes independent copies straightforward.
