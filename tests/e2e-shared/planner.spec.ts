@@ -77,17 +77,6 @@ test('shared sign-in, staffing, financial exports, conflicts, snapshots and view
   await signIn(page, shared, shared.owner.email);
   await fill(page, 'Workspace name', 'Shared browser verification');
   await page.getByRole('button', { name: 'Create workspace', exact: true }).click();
-  const selector = page.getByRole('combobox', { name: 'Active scenario', exact: true });
-  await expect(selector).toBeVisible();
-  const baselineId = await selector.inputValue();
-  const baseline = await success(
-    shared.client.from('scenarios').select('workspace_id,inputs').eq('id', baselineId).single(),
-  );
-  const workspaceId = baseline!.workspace_id;
-  expect(baseline!.inputs.assumptions.confirmed).toBe(false);
-
-  await navigate(page, 'Settings');
-  await page.getByRole('button', { name: 'Review and edit assumptions', exact: true }).click();
   await fill(page, 'Forecast start date', '2027-01-01');
   await fill(page, 'Forecast horizon (months)', '3');
   await fill(page, 'Hiring lead time (calendar days)', '0');
@@ -97,7 +86,21 @@ test('shared sign-in, staffing, financial exports, conflicts, snapshots and view
       name: 'I have reviewed capacity, compensation, hiring timing, and exchange rates',
     })
     .check();
-  await save(page);
+  await save(page, 'Confirm and create workspace');
+  const selector = page.getByRole('combobox', { name: 'Active scenario', exact: true });
+  await expect(selector).toBeVisible();
+  const baselineId = await selector.inputValue();
+  const baseline = await success(
+    shared.client.from('scenarios').select('workspace_id,inputs').eq('id', baselineId).single(),
+  );
+  const workspaceId = baseline!.workspace_id;
+  expect(baseline!.inputs.assumptions).toMatchObject({
+    confirmed: true,
+    horizonMonths: 3,
+    startDate: '2027-01-01',
+    hiringLeadDays: 0,
+    rampDays: 0,
+  });
   await navigate(page, 'Teams & positions');
   await page.getByRole('button', { name: 'New team', exact: true }).click();
   await fill(page, 'Team name', 'API');
@@ -243,6 +246,12 @@ test('shared sign-in, staffing, financial exports, conflicts, snapshots and view
         .map((row) => Number(row['Shared-period known expense USD']))
         .sort((a, b) => a - b),
     ).toEqual([36900, 66900, 66900]);
+    expect(comparisons.every((row) => row['Comparison status'] === 'Comparable')).toBe(true);
+    expect(
+      comparisons
+        .map((row) => Number(row['Comparable expense delta vs active USD']))
+        .sort((a, b) => a - b),
+    ).toEqual([0, 30000, 30000]);
     await viewer.goBack();
     await expect(viewer.getByRole('heading', { name: 'Every seat. Every dollar.' })).toBeVisible();
     await viewer.goForward();

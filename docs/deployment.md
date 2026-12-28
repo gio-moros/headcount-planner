@@ -11,7 +11,7 @@ Deployment requires a chosen HTTPS host, Supabase project, email provider, servi
 | `EXPO_PUBLIC_SUPABASE_ANON_KEY`     | Publishable or legacy anon key for that project                             |
 | Supabase administrative credentials | Protected migration environment only; never client variables or public logs |
 
-The two public values are embedded at build time. Changing them requires a rebuild. Use a clean release checkout without local `.env` overrides. `npm run build:production` rejects missing/partial configuration, local or insecure backend URLs, and privileged keys. A successful guard validates shape, not connectivity or project ownership.
+The two public values are embedded at build time. Changing them requires a rebuild. Use a clean release checkout without local `.env` overrides. `npm run build:production` rejects missing/partial configuration, local or insecure backend URLs, and privileged keys. It also inspects the resulting Expo export for the expected public settings in the compiled JavaScript, referenced scripts and styles, the SPA fallback and the repository’s response header policy. These checks run offline. They cannot prove connectivity, project ownership or correct authentication.
 
 ## Prepare staging
 
@@ -35,7 +35,8 @@ npm run build:production
 ```
 
 7. Publish `dist/` to the staging HTTPS origin. Serve assets normally and rewrite navigation requests to `index.html`. Existing [Vercel configuration](../vercel.json), [redirects](../public/_redirects) and [headers](../public/_headers) provide supported host conventions; verify the actual response behavior on the chosen host. The local preview server is not a production service.
-8. Run the hosted scenarios in the [release checklist](release-checklist.md) with synthetic staging accounts. The automated local fixture helpers intentionally refuse hosted targets; do not weaken those guards to run staging tests.
+8. Keep the tested `dist/` and its public build environment in place. Set `PLANNER_WEB_ORIGIN` to the exact published HTTPS origin in the release job, then run `npm run deployment:check`. The command makes unauthenticated GET requests for all eleven planner routes and the local export’s JavaScript and CSS files. It rejects redirects, missing policies on HTML, unexpected content types, stale assets and fallback pages that differ from the build. The comparison expects unmodified text after HTTP decompression. Hosts injecting markup or rewriting static files will fail this check. Keep this command out of untrusted pull-request jobs.
+9. Run the hosted scenarios in the [release checklist](release-checklist.md) with synthetic staging accounts. The automated local fixture helpers intentionally refuse hosted targets; do not weaken those guards to run staging tests.
 
 ## Migration and version compatibility
 

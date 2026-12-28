@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { emptyInputs, newPosition } from '../src/domain/sample';
 import { calculateForecast } from '../src/domain/forecast';
@@ -167,4 +167,49 @@ it('closes editor forms after a role change and exposes only viewer controls', a
   expect(screen.getByRole('button', { name: 'Propose hires' }).getAttribute('aria-disabled')).toBe(
     'true',
   );
+});
+
+it('requires a fresh review before creating a blank plan independently of the active scenario', async () => {
+  mocks.params = { section: 'scenarios' };
+  mocks.planner.scenario.inputs.assumptions.confirmed = true;
+  render(React.createElement(Section));
+  fireEvent.click(screen.getByRole('button', { name: 'Blank plan' }));
+  const submit = await screen.findByRole('button', { name: 'Create blank plan' });
+  fireEvent.click(submit);
+  expect(mocks.planner.create).not.toHaveBeenCalled();
+  expect(screen.getByText(/Check the required confirmation/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.change(screen.getByLabelText('Scenario name'), { target: { value: 'FY 28' } });
+  fireEvent.change(screen.getByLabelText('Forecast start date'), {
+    target: { value: '2028-01-01' },
+  });
+  fireEvent.click(submit);
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(mocks.planner.create).toHaveBeenCalledWith(
+    'FY 28',
+    expect.objectContaining({
+      confirmed: true,
+      horizonMonths: 24,
+      startDate: '2028-01-01',
+      fx: {},
+      roleDefaults: [],
+    }),
+  );
+});
+
+it('shows cent-level scenario deltas and withholds the delta for a plan with missing pay', () => {
+  mocks.params = { section: 'scenarios' };
+  const base = mocks.planner.scenario;
+  base.inputs.assumptions.confirmed = true;
+  const alt = structuredClone(base);
+  alt.id = 'paid';
+  alt.inputs.positions[0].annualSalary = 119999.88;
+  const unknown = structuredClone(base);
+  unknown.id = 'missing';
+  unknown.inputs.positions[0].annualSalary = null;
+  mocks.planner.scenarios = [base, alt, unknown];
+  render(React.createElement(Section));
+  expect(screen.getByRole('cell', { name: '-$0.03' })).toBeTruthy();
+  expect(screen.getByRole('cell', { name: 'Missing costs' })).toBeTruthy();
+  expect(screen.queryByRole('cell', { name: '-$30,000' })).toBeNull();
 });

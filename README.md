@@ -60,6 +60,8 @@ Separate Playwright suites cover the demo and shared backend. See [testing and C
 - Financial forecasts: monthly/quarterly/annual accrual, USD conversion, incomplete-cost warnings, allocation reconciliation, CSV/XLSX imports and exports.
 - Shared workspaces: owner/editor/viewer permissions, conflict detection, audit history, and immutable versioned review snapshots.
 
+New workspaces and blank plans require a review of capacity, compensation, hiring timing and exchange rates. A scenario comparison shows spending differences only for overlapping months with complete costs, reviewed assumptions and the same calculation version. CSV and Excel also retain known costs for reconciliation.
+
 All workspace members can see compensation. Availability changes delivery capacity, not contractual pay. Forecasts depend on entered scope and assumptions; spare capacity is not a measured productivity score or guaranteed saving. See the [user guide](docs/user-guide.md) and [financial model](docs/financial-model.md).
 
 ## Documentation
@@ -81,6 +83,6 @@ All workspace members can see compensation. Availability changes delivery capaci
 
 ## Release status and ownership
 
-The repository includes release checks; a hosted production deployment is not yet certified. Browser acceptance on the deployed origin, production email/redirects, hosted permissions, monitoring, and hosted restore evidence must pass the [release checklist](docs/release-checklist.md). Passing local tests alone does not close those gates.
+The production build verifies public configuration and exported assets. After publication, `npm run deployment:check` compares the selected HTTPS origin with the tested release. See the [deployment guide](docs/deployment.md) for its environment and scope. Hosted production certification remains pending. Browser acceptance on the deployed origin, production email/redirects, hosted permissions, monitoring, and hosted restore evidence must pass the [release checklist](docs/release-checklist.md). Passing local tests alone does not close those gates.
 
 Repository owner: [gio-moros](https://github.com/gio-moros). Each deployment must name its operational and finance owners in its release record. No open-source license has been selected; public repository visibility alone does not grant a reuse license.

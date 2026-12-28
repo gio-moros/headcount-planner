@@ -8,7 +8,7 @@ import { csvString, download } from '../domain/transfers';
 import type { Project } from '../domain/types';
 import { Banner, Button, DataTable, FormDialog, T, type FormConfig } from '../ui/primitives';
 import { Select } from '../ui/Select';
-import { money, number, styles } from '../ui/theme';
+import { financialMoney, number, styles } from '../ui/theme';
 export default function ProjectStrategy({ projects }: { projects: Project[] }) {
   const { scenario, forecast, update, canEdit, saving } = usePlanner();
   const [dimension, setDimension] = useState<'businessUnit' | 'theme'>('businessUnit');
@@ -148,8 +148,8 @@ export default function ProjectStrategy({ projects }: { projects: Project[] }) {
             </View>,
             `${g.projectCount}${g.archivedCount ? ` (${g.archivedCount} archived)` : ''}`,
             number(g.effort),
-            `${money(g.cost)}${g.complete ? '' : ' · incomplete'}`,
-            `${money(g.budget)} / ${g.unbudgeted} unset`,
+            `${financialMoney(g.cost)}${g.complete ? '' : ' · incomplete'}`,
+            `${financialMoney(g.budget)} / ${g.unbudgeted} unset`,
             g.id ? (
               <View style={styles.wrap}>
                 <Button

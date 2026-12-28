@@ -1,0 +1,126 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { loadBuildEnvironment, validateOrigin, validatePublicConfig } from './check-config.mjs';
+
+const routes = [
+  '/',
+  '/teams',
+  '/projects',
+  '/resources',
+  '/forecast',
+  '/scenarios',
+  '/roadmap',
+  '/settings',
+  '/efficiency',
+  '/planning',
+  '/hiring',
+];
+const headers = {
+  'x-content-type-options': 'nosniff',
+  'x-frame-options': 'deny',
+  'referrer-policy': 'no-referrer',
+  'permissions-policy': 'camera=(), microphone=(), geolocation=()',
+};
+
+// Inspect the files that will ship. An environment check alone cannot detect a stale export.
+export function inspectRelease(directory, env) {
+  validatePublicConfig(env, true);
+  const index = readFileSync(join(directory, 'index.html'), 'utf8');
+  const assets = new Map();
+  for (const [folder, suffix] of [
+    ['_expo/static/js/web', '.js'],
+    ['_expo/static/css', '.css'],
+  ]) {
+    for (const name of readdirSync(join(directory, folder))) {
+      if (!name.endsWith(suffix)) continue;
+      const text = readFileSync(join(directory, folder, name), 'utf8');
+      if (!text.trim()) throw new Error('Empty release asset.');
+      assets.set('/' + folder + '/' + name, text);
+    }
+  }
+  const entries = [...index.matchAll(/<(?:script|link)\b[^>]*?\s(?:src|href)=["']([^"']+)["']/gi)]
+    .map((m) => m[1])
+    .filter((path) => /\.(js|css)$/.test(path));
+  if (!entries.some((path) => path.endsWith('.js')) || entries.some((path) => !assets.has(path)))
+    throw new Error('Missing or unexpected Expo entry asset in index.html.');
+  const values = [env.EXPO_PUBLIC_SUPABASE_URL, env.EXPO_PUBLIC_SUPABASE_ANON_KEY];
+  const matchesConfig = [...assets].some(
+    ([path, text]) =>
+      path.endsWith('.js') && values.every((value) => text.includes(JSON.stringify(value.trim()))),
+  );
+  if (!matchesConfig)
+    throw new Error('The exported app does not match the requested public backend configuration.');
+  if (!/^\/\*\s+\/index\.html\s+200\s*$/.test(readFileSync(join(directory, '_redirects'), 'utf8')))
+    throw new Error('Missing SPA deep-link fallback in release.');
+  const policies = readFileSync(join(directory, '_headers'), 'utf8')
+    .trim()
+    .toLowerCase()
+    .split(/\r?\n/)
+    .map((line) => line.trim());
+  if (
+    policies[0] !== '/*' ||
+    Object.entries(headers).some(([key, value]) => !policies.includes(key + ': ' + value))
+  )
+    throw new Error('Missing response header policy in release.');
+  return { index, assets };
+}
+
+/**
+ * Only follow the local artifact inventory. No authentication, redirects or remote-provided URLs.
+ * @param {ReturnType<typeof inspectRelease>} release
+ * @param {string | undefined} webOrigin
+ * @param {(url: string, options: RequestInit) => Promise<Response>} request
+ */
+export async function verifyDeployment(release, webOrigin, request = fetch) {
+  if (!webOrigin) throw new Error('Set PLANNER_WEB_ORIGIN to the published HTTPS origin.');
+  const origin = validateOrigin(webOrigin, true);
+  for (const [path, expected] of [
+    ...routes.map((route) => [route, release.index]),
+    ...release.assets,
+  ]) {
+    const response = await request(origin + path, {
+      redirect: 'error',
+      credentials: 'omit',
+      signal: AbortSignal.timeout(15000),
+    });
+    if (response.status !== 200)
+      throw new Error('Unexpected HTTP status for ' + path + ': ' + response.status);
+    const type = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
+    const script = path.endsWith('.js');
+    const style = path.endsWith('.css');
+    const allowed = script
+      ? ['application/javascript', 'text/javascript']
+      : [style ? 'text/css' : 'text/html'];
+    if (!allowed.includes(type)) throw new Error('Unexpected response type for ' + path);
+    if (!script && !style) {
+      for (const [name, value] of Object.entries(headers)) {
+        if (response.headers.get(name)?.toLowerCase().replace(/,\s*/g, ', ') !== value)
+          throw new Error('Unexpected ' + name + ' policy for ' + path);
+      }
+    }
+    if ((await response.text()) !== expected)
+      throw new Error('Published response differs from this release for ' + path);
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    const env = loadBuildEnvironment();
+    const release = inspectRelease('dist', env);
+    console.log('Verified release entry files, public backend settings and hosting rules.');
+    if (process.argv.includes('--hosted')) {
+      await verifyDeployment(release, env.PLANNER_WEB_ORIGIN);
+      console.log(
+        'Verified deployed responses for ' +
+          routes.length +
+          ' routes and ' +
+          release.assets.size +
+          ' script/style assets.',
+      );
+    }
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }
+}

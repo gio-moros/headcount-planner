@@ -141,12 +141,15 @@ it('retries a failed workspace creation and preserves entered fields', async () 
     target: { value: 'Engineering' },
   });
   fireEvent.click(screen.getByRole('button', { name: 'Create workspace' }));
+  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm and create workspace' }));
   await screen.findByText('Creation failed');
-  expect((screen.getByRole('textbox', { name: 'Workspace name' }) as HTMLInputElement).value).toBe(
-    'Engineering',
-  );
+  expect(
+    (screen.getByRole('textbox', { name: 'Workspace name', hidden: true }) as HTMLInputElement)
+      .value,
+  ).toBe('Engineering');
   mocks.rpc.mockResolvedValue({ data: 'workspace', error: null });
-  fireEvent.click(screen.getByRole('button', { name: 'Create workspace' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm and create workspace' }));
   await waitFor(() => expect(mocks.planner.reload).toHaveBeenCalledOnce());
   expect(screen.queryByText('Creation failed')).toBeNull();
 });
@@ -191,4 +194,47 @@ it('ignores old sign-out results after account switches, including a return to t
   });
   expect(result.current.signOutError).toBe('');
   expect(result.current.signingOut).toBe(false);
+});
+
+it('creates a baseline only after review and preserves the chosen timing and size defaults', async () => {
+  render(React.createElement(WorkspaceSetup));
+  await screen.findByText('No pending invitations.');
+  fireEvent.change(screen.getByLabelText('Workspace name'), { target: { value: 'Finance' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Create workspace' }));
+  const submit = screen.getByRole('button', { name: 'Confirm and create workspace' });
+  fireEvent.click(submit);
+  await screen.findByText(/Check the required confirmation/);
+  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.change(screen.getByLabelText('Forecast start date'), {
+    target: { value: '2027-01-20' },
+  });
+  fireEvent.click(submit);
+  await screen.findByText(/first day of a month$/);
+  expect(mocks.rpc).toHaveBeenCalledTimes(1);
+  fireEvent.change(screen.getByLabelText('Forecast start date'), {
+    target: { value: '2027-01-01' },
+  });
+  fireEvent.change(screen.getByLabelText('M person-weeks'), { target: { value: '6' } });
+  fireEvent.change(screen.getByLabelText('Hiring lead time (calendar days)'), {
+    target: { value: '0' },
+  });
+  fireEvent.click(submit);
+  await waitFor(() => expect(mocks.planner.reload).toHaveBeenCalledOnce());
+  expect(mocks.rpc).toHaveBeenLastCalledWith('create_workspace', {
+    workspace_name: 'Finance',
+    initial_inputs: expect.objectContaining({
+      positions: [],
+      projects: [],
+      expenses: [],
+      assumptions: expect.objectContaining({
+        startDate: '2027-01-01',
+        horizonMonths: 24,
+        hiringLeadDays: 0,
+        confirmed: true,
+        sizing: { XS: 1, S: 2, M: 6, L: 8, XL: 16 },
+        fx: {},
+        roleDefaults: [],
+      }),
+    }),
+  });
 });

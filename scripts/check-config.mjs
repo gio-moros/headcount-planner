@@ -24,15 +24,15 @@ export function assertLocalSettings(text, path) {
   }
 }
 
-export function validatePublicConfig(env, production = false) {
-  const url = env.EXPO_PUBLIC_SUPABASE_URL?.trim();
-  const key = env.EXPO_PUBLIC_SUPABASE_ANON_KEY?.trim();
-  if (!url && !key && !production) return 'demo';
-  if (!url || !key)
-    throw new Error('Set both public Supabase variables. A release requires a shared backend.');
-  const address = new URL(url);
+export function validateOrigin(url, production) {
+  let address;
+  try {
+    address = new URL(url);
+  } catch {
+    throw new Error('Expected a valid origin.');
+  }
   if (url !== address.origin && url !== address.origin + '/')
-    throw new Error('Use the Supabase origin only, without credentials, path, query or fragment.');
+    throw new Error('Use the origin only, without credentials, path, query or fragment.');
   const host = address.hostname.replace(/\.$/, '');
   const local =
     ['localhost', '[::1]', '[::]', '0.0.0.0'].includes(host) ||
@@ -40,9 +40,27 @@ export function validatePublicConfig(env, production = false) {
     /^127\.\d+\.\d+\.\d+$/.test(host) ||
     /^\[::ffff:7f[\da-f]{2}:/.test(host);
   if (address.protocol !== 'https:' && !(local && address.protocol === 'http:' && !production))
-    throw new Error('Supabase must use HTTPS; local HTTP is allowed only for development builds.');
-  if (production && local)
-    throw new Error('Production builds cannot point to a local Supabase stack.');
+    throw new Error(
+      'The origin must use HTTPS; local HTTP is allowed only for development builds.',
+    );
+  if (production && local) throw new Error('Production builds cannot point to a local origin.');
+  return address.origin;
+}
+
+export function loadBuildEnvironment() {
+  if (process.env.EXPO_NO_DOTENV !== '1')
+    for (const path of ['.env.production.local', '.env.local', '.env.production', '.env'])
+      if (existsSync(path)) process.loadEnvFile(path);
+  return process.env;
+}
+
+export function validatePublicConfig(env, production = false) {
+  const url = env.EXPO_PUBLIC_SUPABASE_URL?.trim();
+  const key = env.EXPO_PUBLIC_SUPABASE_ANON_KEY?.trim();
+  if (!url && !key && !production) return 'demo';
+  if (!url || !key)
+    throw new Error('Set both public Supabase variables. A release requires a shared backend.');
+  validateOrigin(url, production);
   if (key.startsWith('sb_secret_'))
     throw new Error('A privileged key must never be included in the browser build.');
   if (!/^sb_publishable_[A-Za-z0-9_-]+$/.test(key)) {
@@ -61,10 +79,10 @@ export function validatePublicConfig(env, production = false) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    if (process.env.EXPO_NO_DOTENV !== '1')
-      for (const path of ['.env.production.local', '.env.local', '.env.production', '.env'])
-        if (existsSync(path)) process.loadEnvFile(path);
-    const mode = validatePublicConfig(process.env, process.argv.includes('--production'));
+    const mode = validatePublicConfig(
+      loadBuildEnvironment(),
+      process.argv.includes('--production'),
+    );
     console.log(
       `Build configuration: ${mode === 'demo' ? 'local demo' : 'shared Supabase workspace'}.`,
     );

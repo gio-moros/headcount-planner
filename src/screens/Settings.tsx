@@ -25,6 +25,7 @@ import {
   type FormConfig,
 } from '../ui/primitives';
 import { Select } from '../ui/Select';
+import { planningAssumptionsForm } from '../ui/assumptionsForm';
 import { FilePicker } from '../ui/FilePicker';
 
 function positionImportDetails(position: Position) {
@@ -145,73 +146,16 @@ export default function Settings() {
     await loadAdmin();
   };
   const assumptionsForm = () =>
-    setForm({
-      title: 'Planning assumptions',
-      subtitle:
-        'These assumptions belong to this scenario. Existing stored effort and position ramp-up values do not change.',
-      initial: { ...a, ...a.sizing },
-      fields: [
-        {
-          key: 'startDate',
-          label: 'Forecast start date',
-          type: 'date',
-          required: true,
-          hint: 'First day of a month (YYYY-MM-01).',
-        },
-        {
-          key: 'statusDate',
-          label: 'Review date (optional)',
-          type: 'date',
-          hint: 'Remaining work starts on this date. Leave blank to use forecast start. Must not precede existing estimate check-ins.',
-        },
-        {
-          key: 'horizonMonths',
-          label: 'Forecast horizon (months)',
-          type: 'number',
-          required: true,
-          hint: '1–60 months.',
-        },
-        {
-          key: 'hiringLeadDays',
-          label: 'Hiring lead time (calendar days)',
-          type: 'number',
-          required: true,
-        },
-        {
-          key: 'rampDays',
-          label: 'Default new-hire ramp-up (calendar days)',
-          type: 'number',
-          required: true,
-        },
-        ...SIZES.map((size) => ({
-          key: size,
-          label: `${size} person-weeks`,
-          type: 'number' as const,
-          required: true,
-          section: size === 'XS' ? 'Sizing defaults' : undefined,
-        })),
-        {
-          key: 'confirmed',
-          label: 'I have reviewed capacity, compensation, hiring timing, and exchange rates',
-          type: 'checkbox',
-        },
-      ],
-      save: async (v) =>
-        update((d) => {
-          d.assumptions = {
-            ...d.assumptions,
-            startDate: v.startDate,
-            statusDate: v.statusDate || undefined,
-            horizonMonths: Number(v.horizonMonths),
-            hiringLeadDays: Number(v.hiringLeadDays),
-            rampDays: Number(v.rampDays),
-            sizing: Object.fromEntries(
-              SIZES.map((size) => [size, Number(v[size])]),
-            ) as typeof a.sizing,
-            confirmed: !!v.confirmed,
-          };
-        }),
-    });
+    setForm(
+      planningAssumptionsForm({
+        mode: 'edit',
+        current: a,
+        save: async (assumptions) =>
+          update((d) => {
+            d.assumptions = assumptions;
+          }),
+      }),
+    );
   const fxForm = (currency?: string) => {
     const initial: Record<string, any> = { currency: currency ?? '', defaultRate: '' };
     months.forEach((m) => {

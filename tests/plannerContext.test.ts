@@ -169,7 +169,7 @@ describe('workspace response isolation', () => {
         update: () => source.update(mutate),
         rename: () => source.rename('Old rename'),
         clone: () => source.clone('Old copy', false),
-        create: () => source.create('Old blank plan'),
+        create: () => source.create('Old blank plan', source.scenario!.inputs.assumptions),
         createAlternative: () =>
           source.createAlternative(
             'Old alternative',

@@ -47,9 +47,10 @@ test('build a plan, size work, convert a hire and preserve a snapshot', async ({
   ).toBeVisible();
   await page.getByRole('button', { name: 'Blank plan', exact: true }).click();
   await page.getByRole('textbox', { name: 'Scenario name', exact: true }).fill('QA baseline');
-  await saveDialog(page, 'Create blank plan');
-  await navigate(page, 'Settings');
-  await page.getByRole('button', { name: 'Review and edit assumptions' }).click();
+  await page.getByRole('button', { name: 'Create blank plan', exact: true }).click();
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText(
+    'Check the required confirmation',
+  );
   await page.getByRole('textbox', { name: 'Forecast start date', exact: true }).fill('2027-01-01');
   await page.getByRole('textbox', { name: 'Forecast horizon (months)', exact: true }).fill('12');
   await page
@@ -58,8 +59,8 @@ test('build a plan, size work, convert a hire and preserve a snapshot', async ({
   await page
     .getByRole('textbox', { name: 'Default new-hire ramp-up (calendar days)', exact: true })
     .fill('0');
-  await page.getByRole('checkbox').click();
-  await saveDialog(page);
+  await page.getByRole('checkbox').check();
+  await saveDialog(page, 'Create blank plan');
   await navigate(page, 'Teams & positions');
   await page.getByRole('button', { name: 'New team', exact: true }).click();
   await page.getByRole('textbox', { name: 'Team name', exact: true }).fill('Delivery');

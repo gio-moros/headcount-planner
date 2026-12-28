@@ -77,6 +77,8 @@ it('leaves no-overlap amounts unavailable rather than presenting a zero-cost com
   expect(rows[0]!['Shared-period known expense USD']).toBe('');
   expect(rows[0]!['Known cost delta vs active USD']).toBe('');
   expect(rows[0]!['Shared-period complete']).toBe('No overlap');
+  expect(rows[0]!['Comparable expense delta vs active USD']).toBe('');
+  expect(rows[0]!['Comparison status']).toBe('No overlap');
 });
 
 it('marks deltas incomplete if the active plan lacks costs, even when an alternative is complete', () => {
@@ -89,6 +91,8 @@ it('marks deltas incomplete if the active plan lacks costs, even when an alterna
     knownCostDelta: 0.3,
     complete: true,
     deltaComplete: false,
+    comparableDelta: null,
+    comparisonStatus: 'Missing costs',
   });
 });
 
@@ -159,6 +163,8 @@ it('identifies historical model differences and preserves the pinned calculation
   expect(rows[1]!['Engine version']).toBe(ENGINE_VERSION);
   expect(rows[1]!['Active engine version']).toBe(LEGACY_ENGINE_VERSION);
   expect(rows[1]!['Same calculation version']).toBe('No');
+  expect(rows[1]!['Comparison status']).toBe('Different versions');
+  expect(rows[1]!['Comparable expense delta vs active USD']).toBeNull();
 });
 
 it('exports each participating team with its own effort, dates and unfinished work', () => {
@@ -270,4 +276,32 @@ it('reconciles monthly cost detail to scoped reports and preserves unknown value
   expect(
     csv.filter((row) => row.Complete === 'No').every((row) => row['Known expense USD'] === ''),
   ).toBe(true);
+});
+
+it('separates raw reconciliation amounts from comparable spending differences on either side', () => {
+  const base = plan('base', '2027-01-01', 1, 10.07);
+  const option = plan('option', '2027-01-01', 1, 10.06);
+  const summary = () => comparisonSummaryRows('base', calculate(base, option))[1]!;
+  for (const draft of [base, option]) {
+    base.inputs.assumptions.confirmed = base !== draft;
+    option.inputs.assumptions.confirmed = option !== draft;
+    expect(summary()).toMatchObject({
+      'Comparison status': 'Unconfirmed assumptions',
+      'Both assumptions confirmed': 'No',
+      'Comparable expense delta vs active USD': null,
+      'Known cost delta vs active USD': -0.01,
+    });
+  }
+  base.inputs.assumptions.confirmed = option.inputs.assumptions.confirmed = true;
+  expect(summary()).toMatchObject({
+    'Comparison status': 'Comparable',
+    'Both assumptions confirmed': 'Yes',
+    'Comparable expense delta vs active USD': -0.01,
+  });
+  option.inputs.expenses[0]!.currency = 'EUR';
+  expect(summary()).toMatchObject({
+    'Comparison status': 'Missing costs',
+    'Comparable expense delta vs active USD': null,
+    'Known cost delta vs active USD': -10.07,
+  });
 });

@@ -127,10 +127,35 @@ describe('efficiency screen controls', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Calculate preview' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     const row = screen.getByText('Known horizon expense').closest('[role="row"]')! as HTMLElement;
-    expect(within(row).getAllByText('$55,161')).toHaveLength(2);
-    expect(within(row).getByText('$0')).toBeTruthy();
+    expect(within(row).getAllByText('$55,161.29')).toHaveLength(2);
+    expect(within(row).getByText('Missing costs')).toBeTruthy();
+    expect(within(row).queryByText('$0')).toBeNull();
     expect(mocks.planner.forecast.monthlyCosts.at(-1).cumulative).toBe(originalTotal);
   });
+  it.each([true, false])(
+    'shows an exact what-if delta only with reviewed assumptions (%s)',
+    async (confirmed) => {
+      const inputs = mocks.planner.scenario.inputs;
+      inputs.assumptions.confirmed = confirmed;
+      inputs.assumptions.hiringLeadDays = 0;
+      mocks.planner.forecast = calculateForecast(inputs);
+      render(React.createElement(WhatIf));
+      fireEvent.click(screen.getByRole('button', { name: 'Configure what-if' }));
+      fireEvent.change(await screen.findByLabelText('Additional full-time positions'), {
+        target: { value: '1' },
+      });
+      fireEvent.change(screen.getByLabelText('Annual salary per full-time hire'), {
+        target: { value: '120000.12' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Calculate preview' }));
+      const row = (await screen.findByText('Known horizon expense')).closest(
+        '[role="row"]',
+      )! as HTMLElement;
+      expect(
+        within(row).getByText(confirmed ? '$30,000.03' : 'Unconfirmed assumptions'),
+      ).toBeTruthy();
+    },
+  );
   it('clears scenario-specific what-if inputs and effort cases when the active scenario changes', async () => {
     const view = render(React.createElement(WhatIf));
     fireEvent.click(screen.getByRole('button', { name: 'Compare estimate cases' }));
