@@ -50,6 +50,8 @@ While a forecast calculates, you can use the scenario selector to switch plans. 
 
 In **Financial forecast**, choose a period, team and view. On the web, press Tab from the view selector to focus the table. Use Left and Right to scroll, Home and End to jump to the first and last columns, and Tab to move on. The period stays visible as you scroll across categories.
 
+Read FTE as the contracted time in effect on the last day of the period. A transfer changes which team counts the person at month-end. Both teams can have pay expense that month. When comparing with a review made before engine 2.1.2, small differences can come from earlier rounding. Create an editable copy of the review to compare both plans under the same rules.
+
 In **Overview**, expand the spending breakdown to find teams with missing costs. Percentages use only known spending. A partial total can increase once you add missing compensation or exchange rates. In **Hiring** and **Teams**, check both FTE and the pay terms. Hourly contractor costs use the committed paid hours. An employee’s full-time base is scaled by FTE.
 
 ### Financial and comparison exports

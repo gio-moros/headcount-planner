@@ -380,3 +380,23 @@ it('labels missing and partial team and shared costs when collapsed and expanded
   expect(screen.getAllByText('Unpriced')).toHaveLength(2);
   expect(screen.queryByText('$0')).toBeNull();
 });
+
+it('shows fractional closing contracts on screen and in the exported table without rounding them away', () => {
+  setPlan('Staffing', 'Team A', 120000);
+  const inputs = mocks.planner.scenario.inputs;
+  inputs.assumptions.horizonMonths = 2;
+  inputs.positions[0].fte = 0.33335;
+  inputs.changes = [
+    { id: 'part-time', positionId: 'seat', effectiveDate: '2028-02-01', fte: 0.00004 },
+  ];
+  mocks.planner.forecast = calculateForecast(inputs);
+  render(React.createElement(Financial));
+  expect(screen.getByRole('cell', { name: '0.33335' })).toBeTruthy();
+  expect(screen.getByRole('cell', { name: '0.00004' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Export table CSV' }));
+  const rows = Papa.parse<Record<string, string>>(mocks.download.mock.calls[0]![0], {
+    header: true,
+    skipEmptyLines: true,
+  }).data;
+  expect(rows.map((row) => row['Month-end FTE'])).toEqual(['0.33335', '0.00004']);
+});

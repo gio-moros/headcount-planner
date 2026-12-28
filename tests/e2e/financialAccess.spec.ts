@@ -14,10 +14,10 @@ test('review fractional costs and navigate a 24-month financial table by keyboar
     availability: 0.7,
     archived: false,
   }));
-  inputs.positions = inputs.teams.map((t) => ({
+  inputs.positions = inputs.teams.map((t, i) => ({
     ...newPosition(t.id, '2028-01-01'),
-    annualSalary: 120000.32,
-    fte: 0.375,
+    annualSalary: i === 35 ? 120000.32 : 120000,
+    fte: i === 35 ? 0.375 : 0.33335,
     status: 'current' as const,
     rampDays: 0,
   }));
@@ -44,12 +44,20 @@ test('review fractional costs and navigate a 24-month financial table by keyboar
   });
   await page.setViewportSize({ width: 1280, height: 850 });
   await page.goto('/forecast');
-  await expect(
-    page.getByRole('table', { name: 'Monthly summary · All teams · USD' }),
-  ).toBeVisible();
-  await page
-    .getByRole('combobox', { name: 'Financial team filter', exact: true })
-    .selectOption('team-35');
+  const all = page
+    .getByRole('table', { name: 'Monthly summary · All teams · USD' })
+    .getByRole('row', { name: /2028-01/ });
+  await expect(all.getByRole('cell', { name: '12.04225', exact: true })).toBeVisible();
+  await expect(all.getByRole('cell', { name: '$120,422.51', exact: true })).toHaveCount(2);
+  await all.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: 'test-results/financial-balances.png' });
+  const team = page.getByRole('combobox', { name: 'Financial team filter', exact: true });
+  await team.selectOption('team-0');
+  const first = page
+    .getByRole('table', { name: 'Monthly summary · Team 1 · USD' })
+    .getByRole('row', { name: /2028-01/ });
+  await expect(first.getByRole('cell', { name: '0.33335', exact: true })).toBeVisible();
+  await team.selectOption('team-35');
   const summary = page.getByRole('table', { name: 'Monthly summary · Team 36 · USD' });
   const january = summary.getByRole('row', { name: /2028-01/ });
   await expect(january.getByRole('cell', { name: '0.375', exact: true })).toBeVisible();

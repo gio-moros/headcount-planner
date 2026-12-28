@@ -263,7 +263,7 @@ export default function Portfolio() {
             </View>
             <T>
               {caps.reduce((n, c) => n + c.headcount, 0)} people ·{' '}
-              {formatFte(caps.reduce((n, c) => n + c.fte, 0))} FTE ·{' '}
+              {formatFte(caps.reduce((n, c) => n.add(c.fte), new Decimal(0)).toNumber())} FTE ·{' '}
               {number(caps.reduce((n, c) => n + c.personWeeks, 0))} available PW in {selectedMonth}{' '}
               · {financialMoney(g.cost)} known horizon cost{g.complete ? '' : ' · INCOMPLETE'}
             </T>
