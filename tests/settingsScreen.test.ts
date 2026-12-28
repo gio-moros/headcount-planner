@@ -67,6 +67,61 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+it.each(['Add currency', 'Edit EUR'])(
+  'protects existing monthly rates from %s collisions',
+  async (action) => {
+    const assumptions = mocks.planner.scenario.inputs.assumptions;
+    assumptions.horizonMonths = 2;
+    assumptions.fx = { '2027-01': { CAD: 0.71, EUR: 1.02 }, '2027-02': { CAD: 0.73 } };
+    render(React.createElement(Settings));
+    fireEvent.click(screen.getByRole('button', { name: 'Exchange rates' }));
+    fireEvent.click(screen.getByRole('button', { name: action }));
+    fireEvent.change(screen.getByLabelText('Source currency'), { target: { value: ' cad ' } });
+    fireEvent.change(screen.getByLabelText('2027-01 rate'), { target: { value: '0.6' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('Edit CAD');
+    expect(mocks.planner.update).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog')).toBeTruthy();
+  },
+);
+
+it.each([
+  ['USD', '', '', 'three-letter non-USD currency'],
+  ['CAD', '', '', 'at least one monthly rate'],
+  ['CAD', '0', '0.8', 'default exchange rate must be greater than zero'],
+  ['CAD', '0.75', '-1', '2027-01 exchange rate must be greater than zero'],
+])(
+  'rejects a new %s rate with default "%s" and month "%s"',
+  async (currency, fallback, monthly, message) => {
+    mocks.planner.scenario.inputs.assumptions.horizonMonths = 1;
+    render(React.createElement(Settings));
+    fireEvent.click(screen.getByRole('button', { name: 'Exchange rates' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add currency' }));
+    fireEvent.change(screen.getByLabelText('Source currency'), { target: { value: currency } });
+    fireEvent.change(screen.getByLabelText('Default rate for blank months'), {
+      target: { value: fallback },
+    });
+    fireEvent.change(screen.getByLabelText('2027-01 rate'), { target: { value: monthly } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect((await screen.findByRole('alert')).textContent).toContain(message);
+    expect(mocks.planner.update).not.toHaveBeenCalled();
+  },
+);
+
+it('distinguishes an explicit zero salary from a missing role default', async () => {
+  const { inputs } = mocks.planner.scenario;
+  render(React.createElement(Settings));
+  fireEvent.click(screen.getByRole('button', { name: 'Role defaults' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add role default' }));
+  fireEvent.change(screen.getByLabelText('Role name'), { target: { value: 'Engineer' } });
+  fireEvent.change(screen.getByLabelText('Annual full-time salary'), { target: { value: '0' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  const next = structuredClone(inputs);
+  mocks.planner.update.mock.calls[0][0](next);
+  expect(next.assumptions.roleDefaults[0].annualSalary).toBe(0);
+});
+
 it('requires a new import preview after switching to another scenario at the same revision', () => {
   const view = render(React.createElement(Settings));
   fireEvent.click(screen.getByRole('button', { name: 'Import & export' }));

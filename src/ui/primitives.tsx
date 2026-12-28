@@ -15,6 +15,7 @@ import { ArrowRight, X, type LucideIcon } from 'lucide-react-native';
 import { colors, styles } from './theme';
 import { Select, type SelectOption } from './Select';
 import { Checkbox } from './Checkbox';
+import { isSupportedDecimal } from '../domain/decimalInput';
 export function T({ style, ...props }: TextProps) {
   return (
     <Text
@@ -257,9 +258,9 @@ export function FormDialog({
         field.type === 'number' &&
         values[field.key] !== '' &&
         values[field.key] != null &&
-        !Number.isFinite(Number(values[field.key]))
+        !isSupportedDecimal(String(values[field.key]).trim())
       ) {
-        setError(`${field.label} must be a number.`);
+        setError(`${field.label} must be a number. Enter a decimal within supported precision.`);
         return;
       }
     }
