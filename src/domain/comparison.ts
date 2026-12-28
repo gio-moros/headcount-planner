@@ -28,7 +28,7 @@ export function spendingDifference(
   };
 }
 
-/** Compare expense flows over identical months; workforce balances retain each plan's horizon. */
+/** Compare shared flows and closing balances, retaining each plan's original horizon as well. */
 export function compareScenarios(activeId: string, scenarios: CalculatedScenario[]) {
   const active = scenarios.find(({ scenario }) => scenario.id === activeId);
   if (!active) throw new Error('The active scenario is missing from the comparison.');
@@ -42,6 +42,7 @@ export function compareScenarios(activeId: string, scenarios: CalculatedScenario
     const rows = forecast.monthlyCosts.filter((month) => common.has(month.month));
     return {
       cost: rows.reduce((total, month) => total.add(month.total), new Decimal(0)),
+      closing: rows.at(-1),
       complete: rows.length ? rows.every((month) => month.complete) : null,
     };
   };
@@ -50,7 +51,7 @@ export function compareScenarios(activeId: string, scenarios: CalculatedScenario
     months,
     active,
     rows: scenarios.map(({ scenario, forecast }) => {
-      const { cost, complete } = sharedPeriod(forecast);
+      const { cost, complete, closing } = sharedPeriod(forecast);
       const deltaComplete = complete && baseline.complete;
       const sameVersion = forecast.version === active.forecast.version;
       const bothConfirmed =
@@ -72,6 +73,8 @@ export function compareScenarios(activeId: string, scenarios: CalculatedScenario
           .reduce((total, month) => total.add(month.total), new Decimal(0))
           .toNumber(),
         fullHorizonComplete: forecast.monthlyCosts.every((month) => month.complete),
+        sharedEndHeadcount: closing?.headcount ?? null,
+        sharedEndFte: closing?.fte ?? null,
         endHeadcount: forecast.monthlyCosts.at(-1)?.headcount ?? 0,
         endFte: forecast.monthlyCosts.at(-1)?.fte ?? 0,
         projectsAtRisk: projectsAtRisk(forecast).size,
@@ -86,4 +89,45 @@ export function compareScenarios(activeId: string, scenarios: CalculatedScenario
       };
     }),
   };
+}
+
+/** Start running balances at the first shared month, even when the plans start earlier. */
+export function monthlyComparison(comparison: ReturnType<typeof compareScenarios>) {
+  const periods = comparison.rows.map(({ scenario, forecast, sameVersion, bothConfirmed }) => ({
+    scenario,
+    months: new Map(forecast.monthlyCosts.map((m) => [m.month, m])),
+    eligibility: { sameVersion, confirmed: bothConfirmed },
+    running: new Decimal(0),
+    priced: true,
+  }));
+  const baseline = new Map(comparison.active.forecast.monthlyCosts.map((m) => [m.month, m]));
+  let activeTotal = new Decimal(0);
+  return comparison.months.flatMap((month) => {
+    const active = baseline.get(month)!;
+    activeTotal = activeTotal.add(active.total);
+    return periods.map((plan) => {
+      const current = plan.months.get(month)!;
+      const complete = active.complete && current.complete;
+      plan.running = plan.running.add(current.total);
+      plan.priced &&= complete;
+      const difference = spendingDifference(active.total, current.total, {
+        ...plan.eligibility,
+        complete,
+      });
+      const cumulative = spendingDifference(activeTotal, plan.running, {
+        ...plan.eligibility,
+        complete: plan.priced,
+      });
+      return {
+        scenario: plan.scenario,
+        month,
+        current,
+        active,
+        difference,
+        cumulative,
+        headcountDelta: current.headcount - active.headcount,
+        fteDelta: new Decimal(current.fte).sub(active.fte).toNumber(),
+      };
+    });
+  });
 }

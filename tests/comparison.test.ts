@@ -12,6 +12,7 @@ import { emptyInputs, newPosition } from '../src/domain/sample';
 import {
   buildForecastWorkbook,
   comparisonDeliveryRows,
+  comparisonMonthlyRows,
   comparisonSummaryRows,
   costDetailRows,
   csvString,
@@ -304,4 +305,136 @@ it('separates raw reconciliation amounts from comparable spending differences on
     'Comparable expense delta vs active USD': null,
     'Known cost delta vs active USD': -10.07,
   });
+});
+
+it('aligns month-end staffing and incremental costs to the same months, excluding earlier expense', () => {
+  const base = plan('base', '2027-01-01', 4, 0.1);
+  const option = plan('option', '2027-02-01', 4, 0.3);
+  for (const s of [base, option]) {
+    s.inputs.assumptions.confirmed = true;
+    s.inputs.teams = [
+      { id: 't', name: 'API', description: '', color: '#123456', archived: false, availability: 1 },
+    ];
+    s.inputs.positions = [
+      {
+        ...newPosition('t', '2027-01-01'),
+        id: 'p',
+        annualSalary: 120000,
+        fte: 0.3333,
+        employerPercent: 0,
+      },
+    ];
+  }
+  option.inputs.positions.push({
+    ...newPosition('t', '2027-03-01'),
+    id: 'hire',
+    annualSalary: 120000,
+    fte: 0.1,
+    employerPercent: 0,
+    endDate: '2027-04-30',
+  });
+  const cases = calculate(base, option);
+  const result = compareScenarios('base', cases);
+  expect(result.rows[1]).toMatchObject({
+    endHeadcount: 1,
+    endFte: 0.3333,
+    sharedEndHeadcount: 2,
+    sharedEndFte: 0.4333,
+    comparableDelta: 2000.6,
+  });
+  const detail = comparisonMonthlyRows('base', cases);
+  expect(detail.map((row) => row.Month)).toEqual([
+    '2027-02',
+    '2027-02',
+    '2027-03',
+    '2027-03',
+    '2027-04',
+    '2027-04',
+  ]);
+  const selected = detail.filter((row) => row['Scenario ID'] === 'option');
+  expect(
+    selected.map((row) => [
+      row['Month-end headcount'],
+      row['Month-end FTE'],
+      row['Headcount delta vs active'],
+      row['FTE delta vs active'],
+      row['Comparable expense delta vs active USD'],
+      row['Cumulative comparable delta vs active USD'],
+    ]),
+  ).toEqual([
+    [1, 0.3333, 0, 0, 0.2, 0.2],
+    [2, 0.4333, 1, 0.1, 1000.2, 1000.4],
+    [2, 0.4333, 1, 0.1, 1000.2, 2000.6],
+  ]);
+  expect(JSON.parse(selected[0]!['Assumptions JSON'])).toEqual(option.inputs.assumptions);
+  expect(selected[1]!['Assumptions JSON']).toBe('');
+  const summary = comparisonSummaryRows('base', cases)[1]!;
+  expect(summary['Shared end FTE']).toBe(0.4333);
+  expect(summary['End FTE']).toBe(0.3333);
+});
+
+it('blocks misleading monthly and running deltas without hiding later priced months', () => {
+  const base = plan('base', '2027-01-01', 3, 100);
+  const option = plan('option', '2027-01-01', 3, 120);
+  base.inputs.assumptions.confirmed = option.inputs.assumptions.confirmed = true;
+  base.inputs.expenses[0]!.currency = 'CAD';
+  base.inputs.assumptions.fx = { '2027-01': { CAD: 0.8 }, '2027-03': { CAD: 0.75 } };
+  const rows = () =>
+    comparisonMonthlyRows('base', calculate(base, option)).filter(
+      (x) => x['Scenario ID'] === 'option',
+    );
+  expect(
+    rows().map((x) => [
+      x['Comparison status'],
+      x['Comparable expense delta vs active USD'],
+      x['Cumulative comparable delta vs active USD'],
+      x['Cumulative comparison status'],
+    ]),
+  ).toEqual([
+    ['Comparable', 40, 40, 'Comparable'],
+    ['Missing costs', null, null, 'Missing costs'],
+    ['Comparable', 45, null, 'Missing costs'],
+  ]);
+  option.inputs.assumptions.confirmed = false;
+  expect(rows()[0]).toMatchObject({
+    'Comparison status': 'Unconfirmed assumptions',
+    'Comparable expense delta vs active USD': null,
+  });
+  option.inputs.assumptions.confirmed = true;
+  option.kind = 'snapshot';
+  option.snapshotEngineVersion = LEGACY_ENGINE_VERSION;
+  expect(rows()[0]).toMatchObject({
+    'Comparison status': 'Different versions',
+    'Cumulative comparable delta vs active USD': null,
+  });
+  const disjoint = calculate(base, plan('later', '2028-01-01'));
+  expect(comparisonMonthlyRows('base', disjoint)).toEqual([]);
+  expect(comparisonSummaryRows('base', disjoint)[1]).toMatchObject({
+    'Shared end FTE': null,
+    'Shared end headcount': null,
+  });
+});
+
+it('reconciles exported monthly comparison CSV with actual workbook cells, including withheld values', async () => {
+  const base = plan('base', '2027-01-01', 2, 10.01);
+  const alternative = plan('other', '2027-01-01', 2, 9.91);
+  base.inputs.assumptions.confirmed = alternative.inputs.assumptions.confirmed = true;
+  alternative.inputs.expenses[0]!.currency = 'EUR';
+  alternative.inputs.assumptions.fx = { '2027-01': { EUR: 1 } };
+  const cases = calculate(base, alternative);
+  const exported = comparisonMonthlyRows('base', cases);
+  const csv = Papa.parse<Record<string, string>>(csvString(exported), { header: true }).data;
+  const book = new Excel.Workbook();
+  await book.xlsx.load((await buildForecastWorkbook(base, cases[0]!.forecast, cases)) as any);
+  const sheet = book.getWorksheet('Monthly comparison')!;
+  const headers = sheet.getRow(1).values as string[];
+  expect(sheet.rowCount).toBe(5);
+  expect(csv[1]!['Comparable expense delta vs active USD']).toBe('-0.1');
+  expect(csv[3]!['Comparable expense delta vs active USD']).toBe('');
+  for (const [index, row] of exported.entries())
+    for (const [key, value] of Object.entries(row)) {
+      const cell = sheet.getRow(index + 2).getCell(headers.indexOf(key)).value;
+      expect(cell).toBe(value);
+      expect(String(cell ?? '')).toBe(csv[index]![key]);
+    }
 });

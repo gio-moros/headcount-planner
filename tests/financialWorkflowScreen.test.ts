@@ -134,7 +134,7 @@ it('connects team/project forms, staffing proposals, scenario copies and financi
   const view = mount();
   await waitFor(() => expect(current.scenario?.id).toBe('baseline'));
   fireEvent.click(screen.getByRole('button', { name: 'Go to Scenarios' }));
-  await fill('Comparison CSV contents', 'delivery');
+  await fill('Comparison view', 'delivery');
   fireEvent.click(screen.getByRole('button', { name: 'Export comparison CSV' }));
   expect(screen.getByRole('alert').textContent).toContain(
     'No team delivery estimates are available',
@@ -228,7 +228,7 @@ it('connects team/project forms, staffing proposals, scenario copies and financi
   expect(JSON.parse(summaryCSV[1]!['Assumptions JSON']!)).toEqual(
     current.scenario!.inputs.assumptions,
   );
-  await fill('Comparison CSV contents', 'delivery');
+  await fill('Comparison view', 'delivery');
   fireEvent.click(screen.getByRole('button', { name: 'Export comparison CSV' }));
   const deliveryCSV = Papa.parse<Record<string, string>>(mocks.download.mock.calls.at(-1)![0], {
     header: true,
@@ -284,4 +284,82 @@ it('connects team/project forms, staffing proposals, scenario copies and financi
   await act(async () => current.selectScenario(alternativeId));
   expect(current.canEdit).toBe(true);
   expect(renderErrors).not.toHaveBeenCalled();
+});
+
+it('isolates two current plans from a disjoint snapshot and exports the selected period without changing stored plans', async () => {
+  const stored = mocks.storage.get(LOCAL_KEY)!;
+  const data = JSON.parse(stored);
+  const baseline: Scenario = data.scenarios[0];
+  baseline.inputs.assumptions.horizonMonths = 9;
+  const option = structuredClone(baseline);
+  option.id = 'alternate';
+  option.name = 'Alternative';
+  option.inputs.assumptions.startDate = '2027-02-01';
+  option.inputs.expenses.push({
+    id: 'fee',
+    name: 'Software',
+    amount: 10.15,
+    currency: 'CAD',
+    category: 'Software',
+    startDate: '2027-02-01',
+    endDate: null,
+    teamId: null,
+    cadence: 'monthly',
+  });
+  option.inputs.assumptions.fx = { '2027-03': { CAD: 1 } };
+  const snapshot = structuredClone(baseline);
+  snapshot.id = 'archived';
+  snapshot.name = 'Alternative';
+  snapshot.kind = 'snapshot';
+  snapshot.inputs.assumptions.startDate = '2025-01-01';
+  data.scenarios.push(option, snapshot);
+  const before = JSON.stringify(data);
+  mocks.storage.set(LOCAL_KEY, before);
+  mount();
+  await waitFor(() => expect(current.scenario?.id).toBe('baseline'));
+  const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  click('Go to Scenarios');
+  expect(screen.getByText(/No shared months/)).toBeTruthy();
+  expect(screen.getByRole('option', { name: /Alternative · #3 · 2025-01/ })).toBeTruthy();
+  await fill('Comparison view', 'monthly');
+  click('Export comparison CSV');
+  expect(screen.getByRole('alert').textContent).toMatch(/shared months/);
+  expect(mocks.download).not.toHaveBeenCalled();
+  await fill('Compare with', 'alternate');
+  expect(screen.getByText(/2027-02 to 2027-09 · 8 shared months/)).toBeTruthy();
+  expect(screen.getByText('Earlier costs missing')).toBeTruthy();
+  expect(
+    screen.getByRole('row', { name: /2027-03 Alternative · #2.*\$10.15.*\$10.15.*—/ }),
+  ).toBeTruthy();
+  expect(screen.queryByText('Read-only snapshot')).toBeNull();
+  expect(screen.queryByRole('alert')).toBeNull();
+  click('Next rows');
+  expect(screen.getByText(/Rows 13–16 of 16/)).toBeTruthy();
+  expect(screen.queryByText('Earlier costs missing')).toBeNull();
+  click('Previous rows');
+  expect(screen.getByText('Earlier costs missing')).toBeTruthy();
+  click('Export comparison CSV');
+  const csv = Papa.parse<Record<string, string>>(mocks.download.mock.calls.at(-1)![0], {
+    header: true,
+  }).data;
+  expect(csv).toHaveLength(16);
+  expect([...new Set(csv.map((row) => row['Scenario ID']))]).toEqual(['baseline', 'alternate']);
+  expect(csv[3]).toMatchObject({
+    Month: '2027-03',
+    'Comparable expense delta vs active USD': '10.15',
+    'Cumulative comparable delta vs active USD': '',
+  });
+  click('Export comparison XLSX');
+  await waitFor(() => expect(mocks.workbook).not.toBeNull());
+  const workbook = new Excel.Workbook();
+  await workbook.xlsx.load(mocks.workbook as any);
+  expect(workbook.getWorksheet('Monthly comparison')!.rowCount).toBe(17);
+  expect(workbook.getWorksheet('Comparison summary')!.rowCount).toBe(3);
+  expect(workbook.getWorksheet('Comparison')!.rowCount).toBe(19);
+  expect(JSON.stringify(workbook.getWorksheet('Assumptions')!.getSheetValues())).not.toContain(
+    '[archived]',
+  );
+  await fill('Compare with', '');
+  expect(screen.getByText(/No shared months/)).toBeTruthy();
+  expect(mocks.storage.get(LOCAL_KEY)).toBe(before);
 });
