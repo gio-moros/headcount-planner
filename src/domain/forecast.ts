@@ -30,6 +30,7 @@ import {
   scenarioEngineVersion,
 } from './versions';
 import { simulatePortfolio, createCapacityCalendar, type DailyResource } from './scheduling';
+import { dependencySources } from './planningValidation';
 import { summarizeMilestones } from './projectPlanning';
 export { activeOn, positionOnDay, rampOn } from './positions';
 
@@ -304,6 +305,7 @@ export function calculateForecast(
           { [team.id]: fte },
           false,
           calendar,
+          team.id,
         ).get(team.id)!,
       );
     for (const [month, used] of simulation.usedByMonth)
@@ -375,10 +377,30 @@ export function calculateForecast(
       });
       continue;
     }
+    // Extra hires here cannot increase another team's capacity. Give each external
+    // predecessor its entire calendar, ignoring competing work, roles and reservations.
+    // Only rule out a trial when even this optimistic bound misses a full handoff.
+    const blockedHandoff = inputs.dependencies?.some((d) => {
+      if (d.teamId !== team.id || d.predecessorMilestoneId) return false;
+      const target = base.find((r) => r.projectId === d.projectId);
+      if (!target || target.onTime || target.deadline >= end) return false;
+      const latest = addDays(target.deadline, -1 - d.lagDays);
+      const start = projects.get(d.predecessorProjectId)?.startDate;
+      return dependencySources(inputs, d).some((source) => {
+        if (source.teamId === team.id || !start) return false;
+        const resources = dailyResources.get(source.teamId)!;
+        let available = 0;
+        for (let index = 0; index < days.length && days[index]! <= latest; index++) {
+          if (days[index]! < start) continue;
+          for (const r of resources[index]!) available += r.personWeeks;
+        }
+        return source.personWeeks - available > epsilon * Math.max(1, source.personWeeks);
+      });
+    });
     let high = 1;
     const succeeds = (fte: number) => due(simulate(fte)).every((r) => r.onTime);
-    while (high < 1024 && !succeeds(high)) high *= 2;
-    if (!succeeds(high)) {
+    while (!blockedHandoff && high <= 1024 && !succeeds(high)) high *= 2;
+    if (blockedHandoff || high > 1024) {
       staffingGaps.push({
         teamId: team.id,
         additionalFte: null,

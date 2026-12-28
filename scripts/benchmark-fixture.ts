@@ -90,3 +90,16 @@ export function benchmarkFixture({ teams = 36, pressure = false, complex = false
   }
   return inputs;
 }
+
+/** Every team must wait on an overloaded external predecessor in the first release. */
+export function handoffPressureFixture(teams: number) {
+  const inputs = benchmarkFixture({ teams, complex: true });
+  inputs.assumptions.hiringLeadDays = 0;
+  inputs.assumptions.rampDays = 0;
+  for (const project of inputs.projects.slice(0, teams)) {
+    project.startDate = '2027-01-01';
+    project.deadline = '2027-02-26';
+    inputs.estimates.find((estimate) => estimate.projectId === project.id)!.personWeeks = 60;
+  }
+  return inputs;
+}

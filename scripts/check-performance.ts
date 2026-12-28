@@ -12,7 +12,7 @@ import { attributeCosts, projectEconomics } from '../src/domain/planning';
 import { efficiencyReport } from '../src/domain/efficiency';
 import { financialPeriods } from '../src/domain/financialPeriods';
 import { validateInputs } from '../src/domain/validation';
-import { benchmarkFixture } from './benchmark-fixture';
+import { benchmarkFixture, handoffPressureFixture } from './benchmark-fixture';
 import baselines from './benchmark-baselines.json';
 
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -122,6 +122,31 @@ for (const [name, spec] of Object.entries(cases)) {
       }
     }
   }
+}
+for (const [teams, budgetMs] of [
+  [36, 7000],
+  [100, 20000],
+] as const) {
+  const inputs = handoffPressureFixture(teams);
+  const start = performance.now();
+  const forecast = calculateForecast(inputs);
+  const elapsedMs = Math.round(performance.now() - start);
+  const forecastHash = hash(forecast);
+  const blocked = forecast.staffingGaps.filter((gap) => !gap.feasible).length;
+  const contractMatches = forecastHash === baselines.handoffPressure[teams] && blocked === teams;
+  if (!contractMatches) failures.push(`Handoff pressure (${teams} teams): forecast changed`);
+  if (elapsedMs > budgetMs)
+    failures.push(`Handoff pressure (${teams} teams): ${elapsedMs}ms exceeds ${budgetMs}ms`);
+  records.push({
+    case: 'handoff-pressure',
+    teams,
+    version: forecast.version,
+    blocked,
+    elapsedMs,
+    budgetMs,
+    forecastHash,
+    contractMatches,
+  });
 }
 const evidence = {
   node: process.version,
