@@ -13,6 +13,8 @@ export default defineConfig({
         branches: 77,
         functions: 78,
         lines: 85,
+        'src/data/supabase.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
+        'src/data/PlannerContext.tsx': { statements: 98, branches: 96, functions: 95, lines: 100 },
         'src/domain/**/*.ts': { statements: 98, branches: 92, functions: 100, lines: 100 },
       },
     },

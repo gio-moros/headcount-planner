@@ -521,3 +521,39 @@ it('preserves fractional FTE and committed contractor pay before and after plann
     total: 5370.75,
   });
 });
+
+it('warns only comparisons containing an unconfirmed plan and reconciles the actual saved revision', async () => {
+  const data = JSON.parse(mocks.storage.get(LOCAL_KEY)!) as { scenarios: Scenario[] };
+  const base = data.scenarios[0]!;
+  data.scenarios.push(
+    { ...base, id: 'option', name: 'Expansion' },
+    { ...base, id: 'other', name: 'No hires' },
+  );
+  mocks.storage.set(LOCAL_KEY, JSON.stringify(data));
+  await mount();
+  fireEvent.click(screen.getByRole('button', { name: 'Go to Scenarios' }));
+  // Another session advanced just the baseline while this view was open.
+  base.name = 'Updated elsewhere';
+  base.revision++;
+  mocks.storage.set(LOCAL_KEY, JSON.stringify(data));
+  await act(async () => {
+    await expect(current.rename('My edit')).rejects.toThrow('REVISION_CONFLICT');
+  });
+  const warning = /Comparisons and downloads still use the last loaded revisions of Baseline/;
+  expect(screen.getByText(warning)).toBeTruthy();
+  act(() => current.selectScenario('option'));
+  expect(current.saveUnconfirmed).toBe(false);
+  expect(screen.getByText(warning)).toBeTruthy();
+  await fill('Compare with', 'other');
+  expect(screen.queryByText(warning)).toBeNull();
+  await fill('Compare with', 'baseline');
+  expect(screen.getByText(warning)).toBeTruthy();
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Reload comparisons' }));
+  });
+  await waitFor(() => expect(current.loading).toBe(false));
+  expect(current.scenario?.id).toBe('option');
+  expect(current.scenarios[0]).toMatchObject({ revision: 2, name: 'Updated elsewhere' });
+  expect(screen.queryByText(warning)).toBeNull();
+  expect(current.unconfirmedScenarioIds.size).toBe(0);
+});
