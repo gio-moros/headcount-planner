@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { csvString, previewImport, templates } from '../src/domain/transfers';
+import { csvString, download, previewImport, templates } from '../src/domain/transfers';
 import { emptyInputs, sampleInputs } from '../src/domain/sample';
 import { calculateForecast } from '../src/domain/forecast';
 
@@ -52,6 +52,31 @@ it('escapes spreadsheet formula injection in CSV', () => {
   expect(csvString([{ name: '=HYPERLINK("https://example.test")', value: 12 }])).toContain(
     "'=HYPERLINK",
   );
+});
+it('rejects a missing expense amount without treating it as zero or applying valid rows', () => {
+  const s = importInputs();
+  const preview = previewImport(
+    'name,category,amount,currency,cadence,startDate\nSeat,Software,55,USD,monthly,2027-01-01\nLicense,Software,,USD,monthly,2027-01-01',
+    'expenses',
+    s,
+  );
+  expect(preview.errors).toEqual(['Row 3: amount is required']);
+  expect(preview.next).toBeUndefined();
+  expect(s.expenses).toEqual([]);
+});
+it('explains the web-only download requirement outside a browser', () => {
+  expect(() => download('name,amount', 'forecast.csv', 'text/csv')).toThrow('web app');
+});
+it('reports a malformed CSV row before any positions are imported', () => {
+  const inputs = importInputs();
+  const preview = previewImport(
+    'team,role,currency,startDate\nAPI,Engineer,USD,2027-01-01\nAPI,Analyst,USD',
+    'positions',
+    inputs,
+  );
+  expect(preview.errors).toContainEqual(expect.stringMatching(/^Row 3: Too few fields/));
+  expect(preview.next).toBeUndefined();
+  expect(inputs.positions).toEqual([]);
 });
 
 it('imports employee compensation and accrues every entered cost without changing source inputs', () => {

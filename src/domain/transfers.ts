@@ -353,14 +353,18 @@ export function download(content: string | Uint8Array, name: string, type: strin
   if (typeof document === 'undefined')
     throw new Error('File downloads are available in the web app.');
   const blob = new Blob([content as BlobPart], { type });
-  const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = name;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  const url = URL.createObjectURL(blob);
+  try {
+    anchor.href = url;
+    anchor.download = name;
+    document.body.appendChild(anchor);
+    anchor.click();
+  } finally {
+    anchor.remove();
+    // Give a successful browser download time to claim the Blob before releasing it.
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
 }
 export async function buildForecastWorkbook(
   scenario: Scenario,

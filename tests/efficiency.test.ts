@@ -224,3 +224,53 @@ describe('efficiency planning signals', () => {
     expect(JSON.stringify({ s, f })).toBe(before);
   });
 });
+
+it('ranks investment by allocated cost and counts a project with two missed targets once', () => {
+  const s = fixture();
+  s.businessUnits = [
+    { id: 'platform', name: 'Platform', owner: '' },
+    { id: 'revenue', name: 'Revenue', owner: '' },
+  ];
+  s.projects[0]!.businessUnitId = 'revenue';
+  s.estimates[0]!.personWeeks = 10;
+  s.projects.push({
+    ...s.projects[0]!,
+    id: 'y',
+    name: 'Platform work',
+    businessUnitId: 'platform',
+    priority: 2,
+  });
+  s.expenses = [
+    {
+      id: 'shared',
+      name: 'Tools',
+      teamId: null,
+      projectId: 'y',
+      category: 'Software',
+      amount: 100,
+      currency: 'USD',
+      cadence: 'once',
+      startDate: '2027-01-01',
+      endDate: null,
+    },
+  ];
+  s.milestones = [
+    {
+      id: 'checkpoint',
+      projectId: 'x',
+      teamId: 'a',
+      name: 'Checkpoint',
+      description: '',
+      owner: '',
+      effortPercent: 50,
+      targetDate: '2027-01-05',
+      status: 'planned',
+      completedDate: null,
+    },
+  ];
+  const f = calculateForecast(s);
+  const report = efficiencyReport(s, f, '2027-01', '2027-01');
+  expect(report.businessUnits.map((b) => b.name)).toEqual(['Revenue', 'Platform']);
+  expect(report.teams[0]!.risks).toHaveLength(2);
+  expect(efficiencyRows(s, f, '2027-01', '2027-01')[0]!['Projects with missed targets']).toBe(1);
+});

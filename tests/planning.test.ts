@@ -350,3 +350,212 @@ describe('planning expansion', () => {
     expect(rows.filter((r) => r.projectId === 'q').reduce((n, r) => n + r.usd, 0)).toBe(100);
   });
 });
+
+describe('review and allocation boundaries', () => {
+  const checkpoint = {
+    id: 'gate',
+    projectId: 'p',
+    name: 'API sign-off',
+    description: '',
+    owner: 'Lead',
+    teamId: 'a',
+    effortPercent: 50,
+    targetDate: '2027-01-15',
+    status: 'blocked' as const,
+    completedDate: null,
+  };
+
+  it('keeps a zero-effort handoff blocked by archived work until the checkpoint is recorded', () => {
+    const s = fixture();
+    s.projects[0]!.archived = true;
+    s.projects.push({ ...s.projects[0]!, id: 'next', name: 'Release', archived: false });
+    s.estimates.push({ ...s.estimates[1]!, id: 'release', projectId: 'next', personWeeks: 0 });
+    s.milestones = [{ ...checkpoint }];
+    s.dependencies = [
+      {
+        ...dependency(),
+        projectId: 'next',
+        predecessorTeamId: null,
+        predecessorMilestoneId: 'gate',
+      },
+    ];
+    const blocked = calculateForecast(s);
+    expect(blocked.warnings.map((w) => w.code)).toContain('ARCHIVED_PREDECESSOR');
+    expect(blocked.delivery[0]!.completionDate).toBeNull();
+    expect(bottlenecks(s, blocked)).toContainEqual(
+      expect.objectContaining({
+        kind: 'Predecessor handoffs',
+        detail: expect.stringContaining('API sign-off'),
+      }),
+    );
+    s.milestones[0]!.status = 'complete';
+    s.milestones[0]!.completedDate = '2027-01-08';
+    const cleared = calculateForecast(s);
+    expect(cleared.warnings.map((w) => w.code)).not.toContain('ARCHIVED_PREDECESSOR');
+    expect(cleared.delivery[0]!.completionDate).toBe('2027-01-11');
+    expect(cleared.resourceUsage).toEqual([]);
+    expect(cleared.monthlyCosts).toEqual(blocked.monthlyCosts);
+  });
+
+  it('distinguishes unsized work, blocked milestones, role constraints and explicit assignments', () => {
+    const s = fixture();
+    s.projects.push({ ...s.projects[0]!, id: 'new', name: 'Needs estimates' });
+    s.milestones = [{ ...checkpoint }];
+    s.estimates[0]!.requiredRole = 'Specialist';
+    s.estimates[1]!.allocationMode = 'manual';
+    const risks = bottlenecks(s, calculateForecast(s));
+    expect(risks).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ projectId: 'new', kind: 'Missing sizing' }),
+        expect.objectContaining({ teamId: 'a', kind: 'Required role' }),
+        expect.objectContaining({ teamId: 'b', kind: 'Assigned resources' }),
+        expect.objectContaining({ detail: 'API sign-off', kind: 'Blocked milestone' }),
+      ]),
+    );
+  });
+
+  it('shifts only open checkpoints and the selected team’s planned contract, retaining the original review', () => {
+    const s = fixture();
+    s.milestones = [
+      { ...checkpoint },
+      { ...checkpoint, id: 'recorded', status: 'complete', completedDate: '2027-01-05' },
+    ];
+    Object.assign(s.positions[0]!, {
+      status: 'planned',
+      startDate: '2027-01-01',
+      endDate: '2027-01-31',
+    });
+    const before = structuredClone(s);
+    const changed = applyWhatIf(s, {
+      ...change,
+      teamId: 'a',
+      projectId: 'p',
+      deadlineShift: 7,
+      hireDelay: 31,
+    });
+    expect(changed.milestones!.map((m) => m.targetDate)).toEqual(['2027-01-22', '2027-01-15']);
+    expect(changed.positions[0]).toMatchObject({ startDate: '2027-02-01', endDate: '2027-03-03' });
+    expect(changed.positions[1]).toEqual(before.positions[1]);
+    expect(calculateForecast(changed).monthlyCosts.map((m) => m.total)).toEqual([
+      10000, 20000, 10967.74,
+    ]);
+    expect(s).toEqual(before);
+  });
+
+  it('rejects negative check-ins and invalid previews without editing the source', () => {
+    const s = fixture();
+    const before = structuredClone(s);
+    expect(() =>
+      recordProgress(s, {
+        id: 'negative',
+        estimateId: 'a',
+        date: '2027-01-01',
+        remaining: -1,
+        note: '',
+      }),
+    ).toThrow('nonnegative');
+    expect(() => applyWhatIf(s, { ...change, hires: 101 })).toThrow('positions');
+    expect(() => applyWhatIf(s, { ...change, scopePercent: -1 })).toThrow('Scope');
+    expect(() => applyWhatIf(s, { ...change, teamId: 'gone' })).toThrow('Unknown team');
+    expect(() => applyWhatIf(s, { ...change, projectId: 'gone' })).toThrow('Unknown project');
+    expect(s).toEqual(before);
+  });
+
+  it('flags orphaned assignments, overlapping changes and mismatched participating teams', () => {
+    const s = fixture();
+    s.changes = [
+      { id: 'a', positionId: 'a', effectiveDate: '2027-02-01', annualSalary: 140000 },
+      { id: 'b', positionId: 'a', effectiveDate: '2027-02-01', annualSalary: 130000 },
+      { id: 'c', positionId: 'gone', effectiveDate: '2027-02-02', teamId: 'gone' },
+    ];
+    s.estimates.push({ ...s.estimates[0]!, id: 'c', teamId: 'gone' });
+    s.allocations = [
+      {
+        id: 'other',
+        projectId: 'p',
+        teamId: 'a',
+        positionId: 'b',
+        fraction: 1,
+        startDate: '2027-01-01',
+        endDate: null,
+      },
+    ];
+    expect(validateInputs(s)).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('Position change references an unknown'),
+        expect.stringContaining('Estimate references an unknown'),
+        expect.stringContaining('one change is allowed per position'),
+        expect.stringContaining('Schedule a team transfer first'),
+      ]),
+    );
+  });
+
+  it('rejects stale organization, review, availability and expense references together', () => {
+    const s = fixture();
+    s.assumptions.statusDate = '2026-12-31';
+    s.estimates[0]!.reviewedDate = '2027-01-02';
+    s.teams[0]!.departmentId = 'missing';
+    s.projects[0]!.initiativeId = 'missing';
+    s.portfolioViews = [
+      { id: 'old', name: 'Old org', departmentId: 'missing', initiativeId: null },
+    ];
+    s.departments = [
+      { id: 'same', name: 'Apps', owner: '' },
+      { id: 'same', name: 'Data', owner: '' },
+    ];
+    s.teamAvailability = [
+      { id: 'old', teamId: 'missing', month: '2027-01', availability: 1, note: '' },
+    ];
+    s.capacityExceptions = [
+      {
+        id: 'old',
+        positionId: 'missing',
+        startDate: '2027-01-01',
+        endDate: '2027-01-03',
+        factor: 0,
+        reason: 'Leave',
+      },
+    ];
+    s.expenses = [
+      {
+        id: 'old',
+        projectId: 'missing',
+        teamId: null,
+        name: 'Tools',
+        category: 'Software',
+        amount: 10,
+        currency: 'USD',
+        cadence: 'once',
+        startDate: '2027-01-01',
+        endDate: null,
+      },
+    ];
+    const messages = validateInputs(s);
+    for (const phrase of [
+      'duplicate IDs',
+      'unknown department',
+      'unknown initiative',
+      'Saved view references',
+      'Review date must fall',
+      'estimate review cannot follow',
+      'Availability references',
+      'Capacity exception references',
+      'Expense references',
+    ]) {
+      expect(messages).toContainEqual(expect.stringContaining(phrase));
+    }
+  });
+
+  it('rejects a nonexistent handoff target or a predecessor defined by both team and milestone', () => {
+    const s = fixture();
+    s.dependencies = [{ ...dependency(), teamId: 'gone', predecessorMilestoneId: 'missing' }];
+    const messages = validateInputs(s);
+    expect(messages).toEqual(
+      expect.arrayContaining([
+        'Dependency requires a target team estimate',
+        'Dependency milestone must belong to the predecessor project',
+        'Choose a predecessor team or milestone, not both',
+      ]),
+    );
+  });
+});

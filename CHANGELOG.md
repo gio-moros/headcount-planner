@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Release browser download resources on success and failure. Added coverage for archived dependencies, delays, malformed imports and invalid references. CI now requires every measured domain line and function to run.
+
 - Reconciled fractional FTE in the financial table with monthly exports, fixed overlapping compact project controls and updated packages to Expo SDK 58 recommendations. Use Node.js 24.15 or newer in the 24.x line for the test tooling.
 
 - Engine 2.1.1 corrects half-cent accruals and exact-tenth staffing gaps. Apply migration 009 before deploying this client. Prior reviews retain their results.

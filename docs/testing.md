@@ -35,7 +35,7 @@ Authorization tests check owner/editor/viewer/outsider behavior, owner-managed m
 
 V8 coverage measures `src/domain/**/*.ts`, excluding fictional sample data and type-only definitions. It includes calculations, validation, scheduling, imports/exports and model helpers. It is not whole-application or browser coverage.
 
-Minimum aggregate coverage is **94% statements, 88% branches, 97% functions, 95% lines**. The initial measured baseline was 94.81%, 88.99%, 98.02% and 96.10%, respectively. Reports are in ignored `coverage/`: HTML, LCOV and JSON summary. Investigate regressions; do not lower thresholds to accept a failing change. Add assertions for business outcomes and error boundaries instead of tests that merely copy implementation details.
+Minimum aggregate coverage is **98% statements, 92% branches, 100% functions, 100% lines**. The initial measured baseline was 94.81%, 88.99%, 98.02% and 96.10%, respectively. Reports are in ignored `coverage/`: HTML, LCOV and JSON summary. Investigate regressions; do not lower thresholds to accept a failing change. Add assertions for business outcomes and error boundaries instead of tests that merely copy implementation details.
 
 ## Browser commands
 
