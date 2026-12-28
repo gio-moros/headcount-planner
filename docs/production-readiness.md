@@ -6,12 +6,13 @@ The [system audit](system-audit.md) is the current findings and pending-work rec
 
 ## Current engineering evidence
 
-- 541 unit/component/PGlite tests passed. Application coverage measured 89.58% of statements, 83.85% of branches, 83.61% of functions and 90.22% of lines. Domain modules reached 98.95% statements, 94.93% branches, 100% functions and 100% lines. The browser and real backend suites are tracked separately.
+- 552 unit, component, startup and embedded PostgreSQL tests passed. Application coverage measured 89.58% of statements, 83.85% of branches, 83.61% of functions and 90.22% of lines. Domain modules reached 98.95% statements, 94.93% branches, 100% functions and 100% lines. The browser and real backend suites are tracked separately.
 - The client adapter now has a separate coverage requirement for every measured branch, statement, line and function. Controlled responses cover network and authentication failures. The planner context has a separate line and branch requirement.
 - 58 real local Supabase tests across Auth, PostgREST, database policies/RPCs, CloudRepository and connected workflows. Tests cover owner/editor/viewer/outsider isolation, invitations, last-owner protection, null/stale/concurrent revisions, immutable snapshots, independent alternatives, invalid inputs and revoked sessions.
 - A 36-team backend case round-trips 540 KB of scenario inputs and accepts exactly one of two simultaneous same-revision saves. Small-sample read/write measurements are retained separately from correctness assertions.
 - Twenty forecast contracts across five supported engines and eight financial/efficiency report contracts preserve pre-optimization results. Two additional full-output checks cover simultaneous handoff delays at 36 and 100 teams. Measured 100-team calculation time improved from about 25 seconds to about 4 seconds locally. See the audit for hardware, workload and limitations.
 - The export check decodes a 36-team workbook in Node. It reconciles 34 periods across monthly, quarterly and annual sheets, including shared costs, categories, closing FTE and headcount. The browser tests exercise real downloads.
+- Both local launchers verify that the API, database, administration console and test inbox publish only on 127.0.0.1.
 - Non-root Docker development startup and container verification, with public-only Supabase configuration, isolated dependencies and preserved existing plans. CI verifies the source-refresh and deep-link browser behavior.
 - A [separate release image](deployment.md#container-release) serves the compiled app. The Quality job compares the artifact with HTTPS responses on an isolated Docker network. The live destination and its authentication still require acceptance.
 - A consistent local backup/restore drill verifies ownership, data/catalog reconciliation and restored authorization in a scratch database, then cleans it up. It does not demonstrate retained hosted backups.

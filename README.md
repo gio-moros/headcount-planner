@@ -14,6 +14,8 @@ With Docker running and Supabase CLI 2.121.0 installed:
 
 Open `http://localhost:8081`. The app runs in a non-root Node 24 container with live refresh; Supabase runs in its local Docker stack. Use `./scripts/docker-dev.sh demo` without a backend, or `./scripts/docker-dev.sh check` to verify inside Docker. See [Docker development](docs/docker-development.md) for setup, persistent data and troubleshooting.
 
+Existing local Supabase installations may need a one-time restart to use the [local-only network](docs/docker-development.md#local-backend-network). Both launchers preserve data volumes.
+
 ## Run locally
 
 Use Node.js 24.15+ (24.x) and npm. In a fresh checkout:

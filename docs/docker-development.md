@@ -20,6 +20,21 @@ For a browser-local fictional demo without Supabase CLI:
 
 This explicitly clears only the Docker public backend settings. Switching modes does not delete either local Supabase plans or browser demo storage. Restart Expo after switching modes. First image download and dependency-volume initialization can take several minutes. Later starts reuse the caches; lockfile, package manifest, or Node runtime changes trigger `npm ci` automatically.
 
+## Local backend network
+
+Both `./scripts/docker-dev.sh` and `npm run backend:start` use a dedicated bridge named `headcount-planner-local`. The [startup script](../scripts/start-local-supabase.sh) sets the default published address to `127.0.0.1`, verifies the actual Docker bindings and then applies pending migrations. This follows the [Supabase local development guidance](https://supabase.com/docs/guides/local-development) and [Docker bridge settings](https://docs.docker.com/engine/network/drivers/bridge/). The four expected ports are 55421 for the API, 55422 for PostgreSQL, 55423 for Studio and 55424 for the test inbox.
+
+If startup reports an existing stack with other bindings, finish any local edits first. Restart only this project's backend and keep the data volumes.
+
+```sh
+supabase stop --project-id headcount-planner
+./scripts/docker-dev.sh
+```
+
+For a host Node checkout use `npm run backend:start` for the second command. Avoid `--no-backup` and database resets. If the network name is already in use with a different owner or configuration, inspect it with `docker network inspect headcount-planner-local` before changing anything. The launcher refuses to modify that network. For deliberately customized ports, update both `supabase/config.toml` and the launcher checks.
+
+Verify the running stack with `docker ps --filter label=com.supabase.cli.project=headcount-planner`. All four published ports should start with `127.0.0.1`. Use a current Docker Engine, local synthetic data and a trusted workstation. Localhost bindings still allow access from processes on this computer.
+
 ## Edit and check
 
 The container disables Expo’s automatic TypeScript setup to preserve the committed configuration and declarations; TypeScript is checked explicitly by `check`.
@@ -51,7 +66,7 @@ This removes the app containers/network and preserves dependency caches and Supa
 - Expo ignores host `.env*` loading in Compose (`EXPO_NO_DOTENV=1`). Only `.env.docker.local` is injected. `.dockerignore` excludes secrets, Git history, host dependencies and generated artifacts from the image context.
 - The app binds host port 8081 to loopback only. Use `localhost:8081` for shared sign-in; this origin is in local Supabase's redirect allowlist. Changing `DEV_PORT` also requires an appropriate local Auth redirect configuration.
 - Port conflicts: stop the other Expo process or use `DEV_PORT=8082 ./scripts/docker-dev.sh demo`. Check `docker compose logs app` for startup errors. Docker process readiness alone does not prove browser behavior.
-- If a shared startup fails, check Docker and run `supabase start` locally for diagnostics. The wrapper suppresses CLI output because it can contain privileged local keys. Never paste raw status output into issues or CI artifacts.
+- If a shared startup fails, check Docker, inspect the project network and retry the launcher. The wrapper suppresses CLI output because it can contain privileged local keys. Never paste raw status output into issues or CI artifacts.
 - If ownership changes after moving a checkout between users, stop the app and recreate only this project's dependency/cache volumes. Preserve the Supabase volumes. The first startup will reinstall dependencies.
 - Raw `docker compose` commands default to UID/GID 1000; prefer the wrapper on macOS or hosts with another identity. On Windows use a WSL2 checkout and shell.
 

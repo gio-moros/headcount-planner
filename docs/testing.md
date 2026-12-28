@@ -28,6 +28,8 @@ Use Node.js 24 and `npm ci`. Tests use fictional data. A passing suite proves on
 
 PGlite runs selected SQL migrations with simulated identities. It does not replace Supabase's real `pg_jsonschema`, PostgREST or Auth. Integration tests exercise all migrations and disposable real identities. The shared jsdom workflow replaces platform storage, navigation, icons and download delivery; it verifies actual database writes and decoded exports, but not browser rendering or downloads.
 
+The [local startup tests](../tests/localNetwork.test.ts) use isolated Docker and Supabase command fixtures. They cover new and reused networks, wrong ownership, wildcard and additional IPv6 bindings, missing ports, credential suppression and failed starts or migrations. The shared CI job exercises the same launcher against real Docker containers before the backend workflows.
+
 ## Reference assertions
 
 The [closing balance tests](../tests/closingBalances.test.ts) move 99 people into a single team during a leap February. They verify unchanged organization FTE, known payroll and zero apparent savings between alternatives. An authenticated integration test saves both 2.1.1 and 2.1.2 reviews, reloads and copies them, denies edits and checks the monthly, quarterly, annual and team worksheets. The browser test checks 36 teams with different fractions.

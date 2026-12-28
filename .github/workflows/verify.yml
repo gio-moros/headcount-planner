@@ -28,6 +28,7 @@ jobs:
       - run: npm run schema:check
       - run: npm run typecheck
       - run: sh -n scripts/docker-dev.sh
+      - run: sh -n scripts/start-local-supabase.sh
       - run: sh -n scripts/docker-release-test.sh
       - run: sh -n scripts/check-image.sh
       - run: sh -n docker/entrypoint.sh
