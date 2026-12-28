@@ -325,6 +325,8 @@ describe('the application CloudRepository against real local Supabase', () => {
     await signIn(1);
     const accepted = await client.rpc('accept_invitation', { invitation_id: invite.data });
     if (accepted.error) throw accepted.error;
+    const checkRole = () => repo.memberRole(target, users[1]!.id, new AbortController().signal);
+    expect(await checkRole()).toBe('viewer');
     const visible = await repo.list(target);
     expect(visible.workspaces).toEqual([
       { id: target, name: 'Adapter viewer workspace', role: 'viewer' },
@@ -351,6 +353,7 @@ describe('the application CloudRepository against real local Supabase', () => {
       refresh_token: session.refresh_token,
     });
     if (resumed.error) throw resumed.error;
+    expect(await checkRole()).toBeNull();
     expect(await repo.list(target)).toEqual({ workspaces: [], scenarios: [] });
     await expect(repo.save(baseline, baseline.inputs)).rejects.toThrow('Not authorized');
   });

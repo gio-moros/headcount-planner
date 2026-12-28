@@ -70,6 +70,8 @@ sequenceDiagram
 
 Scenario copies and alternatives use transactional RPCs. Snapshot inputs and pinned engine versions are immutable. Editors cannot overwrite a stale plan by omitting its revision: null revisions are rejected. The UI preserves a failed draft for correction, but does not automatically merge it with server changes. Account/workspace/scenario changes invalidate old callbacks and clear scoped drafts.
 
+Local demo storage holds all scenarios and audit entries under one key. In browsers with [Web Locks](https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API), one origin-scoped lock protects first-time initialization and the entire read, revision check, update and write across cooperating tabs. Other environments serialize operations within one JavaScript runtime only. Use one demo tab in those environments. This lock provides concurrency control only. Demo storage is suitable for fictional data.
+
 ## Authorization
 
 | Capability                                   | Owner | Editor | Viewer |
@@ -80,6 +82,10 @@ Scenario copies and alternatives use transactional RPCs. Snapshot inputs and pin
 | Edit an existing snapshot                    | No    | No     | No     |
 
 All writes must pass server authorization, even if a client bypasses disabled controls. An outsider cannot read workspace data. Revocation blocks subsequent database requests immediately; it cannot recall an export already downloaded. Membership management cannot remove the last owner. Invitations match the signed-in email, and the owner shares the application link separately; invitation emails are not sent automatically.
+
+[Database policies](https://supabase.com/docs/guides/database/postgres/row-level-security) enforce access on each shared request. To refresh already displayed data, visible web pages read the signed-in user's current workspace role every 30 seconds and on focus, return or reconnection. Hidden pages resume checks when visible. A changed role, missing membership or permission denial on a scenario write clears the loaded workspace and its drafts, then reloads permitted plans. A check times out after 10 seconds. Two consecutive failures hide the plan and offer retry or sign-out. A response from an earlier workspace or session cannot invalidate the new selection.
+
+This client check is best effort. Browser scheduling and connectivity can delay it. Data already seen, copied or exported cannot be recalled.
 
 ## Calculation boundary
 

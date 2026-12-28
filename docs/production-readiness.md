@@ -6,7 +6,7 @@ The [system audit](system-audit.md) is the current findings and pending-work rec
 
 ## Current engineering evidence
 
-- 453 unit/component/PGlite tests passed. Application coverage measured 85.32% of statements, 78.41% of branches, 79.39% of functions and 86.16% of lines. Domain modules reached 98.91% statements, 94.60% branches, 100% functions and 100% lines. The browser and real backend suites are tracked separately.
+- 469 unit/component/PGlite tests passed. Application coverage measured 86.35% of statements, 80.18% of branches, 80.51% of functions and 87.30% of lines. Domain modules reached 98.91% statements, 94.60% branches, 100% functions and 100% lines. The browser and real backend suites are tracked separately.
 - 56 real local Supabase tests across Auth, PostgREST, database policies/RPCs, CloudRepository and connected workflows. Tests cover owner/editor/viewer/outsider isolation, invitations, last-owner protection, null/stale/concurrent revisions, immutable snapshots, independent alternatives, invalid inputs and revoked sessions.
 - A 36-team backend case round-trips 540 KB of scenario inputs and accepts exactly one of two simultaneous same-revision saves. Small-sample read/write measurements are retained separately from correctness assertions.
 - Sixteen forecast contracts across four supported engines and eight financial/efficiency report contracts preserve pre-optimization results. Measured 100-team calculation time improved from about 25 seconds to about 4 seconds locally. See the audit for hardware, workload and limitations.
@@ -14,9 +14,9 @@ The [system audit](system-audit.md) is the current findings and pending-work rec
 - Non-root Docker development startup and container verification, with public-only Supabase configuration, isolated dependencies and preserved existing plans. CI verifies the source-refresh and deep-link browser behavior.
 - A consistent local backup/restore drill verifies ownership, data/catalog reconciliation and restored authorization in a scratch database, then cleans it up. It does not demonstrate retained hosted backups.
 
-CI runs quality checks, application and domain coverage, nine demo browser journeys, shared-backend/recovery checks, performance contracts and Docker verification. Required **Release checks** succeeds only if all six jobs pass. **CodeQL** and **Dependency review** are also required on the protected main branch; direct/force pushes are blocked. Secret scanning, push protection and private vulnerability reporting are enabled. Review open repository alerts separately. The updated lockfile passes a full npm audit.
+CI runs quality checks, application and domain coverage, ten demo browser journeys, shared-backend/recovery checks, performance contracts and Docker verification. Required **Release checks** succeeds only if all six jobs pass. **CodeQL** and **Dependency review** are also required on the protected main branch; direct/force pushes are blocked. Secret scanning, push protection and private vulnerability reporting are enabled. Review open repository alerts separately. The updated lockfile passes a full npm audit.
 
-Main at `6fcaf6f` passed [full verification](https://github.com/gio-moros/headcount-planner/actions/runs/52380089923) and [security checks](https://github.com/gio-moros/headcount-planner/actions/runs/52380089819) after [PR 23](https://github.com/gio-moros/headcount-planner/pull/23). For a newer revision, inspect the [current checks](https://github.com/gio-moros/headcount-planner/actions/workflows/verify.yml) on that exact commit.
+Main at `e6d58be` passed [full verification](https://github.com/gio-moros/headcount-planner/actions/runs/52382967003) and [security checks](https://github.com/gio-moros/headcount-planner/actions/runs/52381686077) after [PR 24](https://github.com/gio-moros/headcount-planner/pull/24). For a newer revision, inspect the [current checks](https://github.com/gio-moros/headcount-planner/actions/workflows/verify.yml) on that exact commit.
 
 ## Financial model contract
 

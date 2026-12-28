@@ -183,7 +183,10 @@ test('shared sign-in, staffing, financial exports, conflicts, snapshots and view
     .click();
   await expect(second.getByRole('dialog').getByText(/REVISION_CONFLICT/)).toBeVisible();
   await second.getByRole('button', { name: 'Close dialog', exact: true }).click();
+  await expect(second.getByText('Save not confirmed', { exact: true })).toBeVisible();
+  await expect(second.getByText('Saved to workspace', { exact: true })).toHaveCount(0);
   await second.getByRole('button', { name: 'Reload latest plan', exact: true }).click();
+  await expect(second.getByText('Saved to workspace', { exact: true })).toBeVisible();
   await expect(second.getByText('API saved', { exact: true }).first()).toBeVisible();
   await expect(second.getByText('Stale edit', { exact: true })).toHaveCount(0);
   await second.close();
@@ -286,10 +289,11 @@ test('shared sign-in, staffing, financial exports, conflicts, snapshots and view
       .getByRole('combobox', { name: 'Workspace access', exact: true })
       .selectOption('remove');
     await save(page);
-    await viewer.reload();
-    await expect(
-      viewer.getByRole('textbox', { name: 'Workspace name', exact: true }),
-    ).toBeVisible();
+    // The open tab must stop offering compensation exports without a manual refresh.
+    await viewer.bringToFront();
+    await expect(viewer.getByRole('textbox', { name: 'Workspace name', exact: true })).toBeVisible({
+      timeout: 45000,
+    });
     await expect(viewer.getByRole('combobox', { name: 'Active scenario' })).toHaveCount(0);
     await expect(viewer.getByRole('button', { name: 'Export comparison CSV' })).toHaveCount(0);
   } finally {

@@ -6,6 +6,7 @@ import type { Scenario, Workspace } from '../src/domain/types';
 import { emptyInputs } from '../src/domain/sample';
 const mocks = vi.hoisted(() => ({
   list: vi.fn(),
+  memberRole: vi.fn(),
   save: vi.fn(),
   clone: vi.fn(),
   create: vi.fn(),
@@ -29,6 +30,7 @@ vi.mock('../src/data/supabase', () => ({
   },
   CloudRepository: class {
     list = mocks.list;
+    memberRole = mocks.memberRole;
     save = mocks.save;
     clone = mocks.clone;
     create = mocks.create;
@@ -72,6 +74,7 @@ function result(id: string) {
 }
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.memberRole.mockReset().mockResolvedValue('owner');
   mocks.getItem.mockResolvedValue(null);
   mocks.getSession.mockResolvedValue({ data: { session: account('owner') }, error: null });
   mocks.list.mockResolvedValue(result('A'));
@@ -436,5 +439,132 @@ describe('workspace response isolation', () => {
     });
     expect(current.error).toBeNull();
     expect(current.scenario?.id).toBe('plan-A');
+  });
+});
+
+describe('open workspace permissions and save feedback', () => {
+  const focus = () =>
+    act(async () => {
+      window.dispatchEvent(new Event('focus'));
+    });
+  it('clears the loaded scenario, forecast and obsolete actions when a viewer loses access', async () => {
+    const initial = result('A');
+    initial.workspaces[0]!.role = 'viewer';
+    mocks.list.mockResolvedValueOnce(initial);
+    mount();
+    await waitFor(() => expect(current.forecast).toBeDefined());
+    const pending = deferred<ReturnType<typeof result>>();
+    mocks.list.mockReturnValueOnce(pending.promise);
+    mocks.memberRole.mockResolvedValueOnce(null);
+    await focus();
+    expect(mocks.memberRole).toHaveBeenCalledWith('A', 'owner', expect.any(AbortSignal));
+    expect(current.loading).toBe(true);
+    expect(current.scenarios).toEqual([]);
+    expect(current.workspaces).toEqual([]);
+    expect(current.forecast).toBeUndefined();
+    await act(async () => pending.resolve({ workspaces: [], scenarios: [] }));
+    expect(current.loading).toBe(false);
+    expect(current.scenario).toBeUndefined();
+    expect(current.canEdit).toBe(false);
+  });
+
+  it('invalidates retained edit actions on a role downgrade and refreshes an upgraded role', async () => {
+    mount();
+    await waitFor(() => expect(current.canEdit).toBe(true));
+    const old = current;
+    const restricted = result('A');
+    restricted.workspaces[0]!.role = 'viewer';
+    mocks.list.mockResolvedValueOnce(restricted);
+    mocks.memberRole.mockResolvedValueOnce('viewer');
+    await focus();
+    expect(current.canEdit).toBe(false);
+    await expect(old.rename('No longer valid')).rejects.toThrow(/context changed/i);
+    await expect(current.rename('Forbidden')).rejects.toThrow(/read-only/);
+    expect(mocks.save).not.toHaveBeenCalled();
+    await focus();
+    expect(current.canEdit).toBe(true);
+    expect(current.workspace?.role).toBe('owner');
+  });
+
+  it('ignores an aborted membership check when switching workspace', async () => {
+    mount();
+    await waitFor(() => expect(current.workspace?.id).toBe('A'));
+    const stale = deferred<null>();
+    mocks.memberRole.mockReturnValueOnce(stale.promise);
+    await focus();
+    const signal = mocks.memberRole.mock.calls[0]![2] as AbortSignal;
+    mocks.list.mockResolvedValueOnce(result('B'));
+    await act(async () => current.switchWorkspace('B'));
+    expect(signal.aborted).toBe(true);
+    await act(async () => stale.resolve(null));
+    expect(current.workspace?.id).toBe('B');
+    expect(current.scenario?.id).toBe('plan-B');
+    expect(mocks.list).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps a draft through one failed check, clears access on consecutive failures and offers a fresh reload', async () => {
+    mount();
+    await waitFor(() => expect(current.canEdit).toBe(true));
+    const fail = () => mocks.memberRole.mockRejectedValueOnce(new Error('internal payload'));
+    fail();
+    await focus();
+    expect(current.canEdit).toBe(true);
+    await focus();
+    fail();
+    await focus();
+    expect(current.canEdit).toBe(true);
+    fail();
+    await focus();
+    expect(current.workspace).toBeUndefined();
+    expect(current.forecast).toBeUndefined();
+    expect(current.error).toMatch(/verify your workspace access/);
+    expect(current.error).not.toContain('internal payload');
+    await act(async () => current.reload());
+    expect(current.error).toBeNull();
+    expect(current.canEdit).toBe(true);
+  });
+
+  it('reconciles permission denial on save immediately without waiting for the timer', async () => {
+    mount();
+    await waitFor(() => expect(current.canEdit).toBe(true));
+    mocks.list.mockResolvedValueOnce({ workspaces: [], scenarios: [] });
+    mocks.save.mockRejectedValueOnce(new Error('Not authorized'));
+    await act(async () => {
+      await expect(current.rename('Denied')).rejects.toThrow('Not authorized');
+    });
+    expect(current.workspace).toBeUndefined();
+    expect(current.scenarios).toEqual([]);
+    expect(current.forecast).toBeUndefined();
+    expect(current.saving).toBe(false);
+    expect(current.notice).toBeNull();
+  });
+
+  it('never reports an earlier success while the next save is unconfirmed', async () => {
+    mount();
+    await waitFor(() => expect(current.scenario?.id).toBe('plan-A'));
+    mocks.save.mockResolvedValueOnce({ ...current.scenario!, revision: 2, name: 'First' });
+    await act(async () => current.rename('First'));
+    expect(current.notice).toBe('Scenario renamed.');
+    const pending = deferred<Scenario>();
+    mocks.save.mockReturnValueOnce(pending.promise);
+    let failure!: Promise<unknown>;
+    await act(async () => {
+      failure = current.rename('Second').catch((e) => e);
+    });
+    expect(current.saving).toBe(true);
+    expect(current.notice).toBeNull();
+    await act(async () => {
+      pending.reject(new Error('Connection lost'));
+      await failure;
+    });
+    expect(current.saveUnconfirmed).toBe(true);
+    expect(current.scenario?.name).toBe('First');
+    expect(current.error).toBe('Connection lost');
+    await act(async () => current.clearError());
+    expect(current.saveUnconfirmed).toBe(true);
+    mocks.save.mockResolvedValueOnce({ ...current.scenario!, revision: 3, name: 'Retry' });
+    await act(async () => current.rename('Retry'));
+    expect(current.saveUnconfirmed).toBe(false);
+    expect(current.notice).toBe('Scenario renamed.');
   });
 });
