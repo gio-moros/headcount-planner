@@ -13,6 +13,43 @@ Deployment requires a chosen HTTPS host, Supabase project, email provider, servi
 
 The two public values are embedded at build time. Changing them requires a rebuild. Use a clean release checkout without local `.env` overrides. `npm run build:production` rejects missing/partial configuration, local or insecure backend URLs, and privileged keys. It also inspects the resulting Expo export for the expected public settings in the compiled JavaScript, referenced scripts and styles, the SPA fallback and the repository’s response header policy. These checks run offline. They cannot prove connectivity, project ownership or correct authentication.
 
+## Container release
+
+Use [release Compose](../compose.release.yaml) with Docker Compose 2.24.4 or later. The default [development setup](docker-development.md) is separate and continues to use Expo live refresh. The release target builds the SPA in a clean Linux build stage with the lockfile, then copies the verified static export into a non-root Nginx image. The runtime has no mounted checkout, Node installation, database credentials or package installation step. It serves web files only. Provision Supabase separately.
+
+Run these commands from a clean checkout after preparing the intended backend. Set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` in the process environment first. Both values are public, visible in the final browser application and potentially in Docker build records. Never pass privileged credentials. The build ignores local dotenv files and rejects local Supabase origins. Use a distinct tag for each environment and commit. This example names the staging image.
+
+```sh
+export PLANNER_IMAGE="forma-web:staging-$(git rev-parse HEAD)"
+docker compose --env-file /dev/null -f compose.release.yaml build web
+sh scripts/check-image.sh "$PLANNER_IMAGE"
+docker image inspect "$PLANNER_IMAGE" --format '{{.Id}}'
+docker compose --env-file /dev/null -f compose.release.yaml up -d --no-build --wait web
+```
+
+The service listens on host loopback port 8080, configurable through `PLANNER_PORT`. Configure the host's HTTPS proxy to forward the chosen origin to that port, including asset paths. The [server configuration](../docker/nginx.conf) sends the application shell for section routes, returns 404 for missing assets and disables caching of the shell. Only fingerprinted assets have long-lived caching. The runtime uses a read-only root, a small temporary filesystem and no Linux capabilities. Docker checks that the local HTML entry point responds. This health check cannot assess email, authentication or the database.
+
+The package check uses a temporary Docker image archive and downloads the advisory database. It fails on high or critical findings. Run it for each architecture you intend to deploy and repeat it before promoting retained images. See [test details](testing.md#release-artifact-checks).
+
+Record the image ID and, if using a registry, the immutable digest. Preserve an earlier compatible image separately. Do not rebuild when promoting an image within an environment. A new backend URL or key requires a new build. To roll back, select the retained image for the **same** backend in `PLANNER_IMAGE`, verify its ID or digest and repeat the `up` command with `--no-build`. Test the restored version using the checks below before accepting the rollback.
+
+### Verify the exact image on its published origin
+
+In a clean checkout of the image's commit, with Node 24, set the matching public backend values and `PLANNER_WEB_ORIGIN`. The following commands use the running container’s static files as the reference. They refuse an existing local export directory. Compare the running image ID to the release record first.
+
+```sh
+(
+  set -eu
+  test ! -e dist
+  container=$(docker compose --env-file /dev/null -f compose.release.yaml ps -q web)
+  test "$(docker inspect --format '{{.Image}}' "$container")" = "$(docker image inspect --format '{{.Id}}' "$PLANNER_IMAGE")"
+  docker cp "$container:/srv/planner" ./dist
+  EXPO_NO_DOTENV=1 npm run deployment:check
+)
+```
+
+Record the results alongside the image digest. The [isolated TLS test](testing.md#release-artifact-checks) uses synthetic settings. Run every hosted acceptance step below with the intended project and origin.
+
 ## Prepare staging
 
 1. Create an isolated Supabase staging project. Configure email Auth, an email delivery provider, exact Site URL/allowed redirect origins and appropriate rate limits. Do not allow development callback URLs in production unless explicitly needed.
@@ -35,7 +72,7 @@ npm run build:production
 ```
 
 7. Publish `dist/` to the staging HTTPS origin. Serve assets normally and rewrite navigation requests to `index.html`. Existing [Vercel configuration](../vercel.json), [redirects](../public/_redirects) and [headers](../public/_headers) provide supported host conventions; verify the actual response behavior on the chosen host. The local preview server is not a production service.
-8. Keep the tested `dist/` and its public build environment in place. Set `PLANNER_WEB_ORIGIN` to the exact published HTTPS origin in the release job, then run `npm run deployment:check`. The command makes unauthenticated GET requests for all eleven planner routes and the local export’s JavaScript and CSS files. It rejects redirects, missing policies on HTML, unexpected content types, stale assets and fallback pages that differ from the build. The comparison expects unmodified text after HTTP decompression. Hosts injecting markup or rewriting static files will fail this check. Keep this command out of untrusted pull-request jobs.
+8. Keep the tested `dist/` and its public build environment in place. Set `PLANNER_WEB_ORIGIN` to the exact published HTTPS origin in the release job, then run `npm run deployment:check`. The command makes unauthenticated GET requests for all eleven planner routes and the local export’s JavaScript, CSS, PNG and TrueType font files. It rejects redirects, missing policies on HTML, unexpected content types, stale assets and fallback pages that differ from the build. The comparison expects identical bytes after HTTP decompression. Hosts injecting markup or rewriting static files will fail this check. Keep this command out of untrusted pull-request jobs.
 9. Run the hosted scenarios in the [release checklist](release-checklist.md) with synthetic staging accounts. The automated local fixture helpers intentionally refuse hosted targets; do not weaken those guards to run staging tests.
 
 ## Migration and version compatibility

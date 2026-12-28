@@ -1,0 +1,30 @@
+# Test-only overlay. No published ports and no connection to a hosted project.
+services:
+  web:
+    ports: !reset []
+    restart: 'no'
+    networks:
+      default:
+        aliases: [release.test]
+    volumes:
+      - ${TLS_FIXTURE:?Run the release test script}:/etc/nginx/https:ro
+  check:
+    build:
+      context: .
+      target: release-check
+      args:
+        - EXPO_PUBLIC_SUPABASE_URL
+        - EXPO_PUBLIC_SUPABASE_ANON_KEY
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      EXPO_PUBLIC_SUPABASE_URL: ${EXPO_PUBLIC_SUPABASE_URL}
+      EXPO_PUBLIC_SUPABASE_ANON_KEY: ${EXPO_PUBLIC_SUPABASE_ANON_KEY}
+      NODE_EXTRA_CA_CERTS: /fixture.crt
+    volumes:
+      - ${TLS_FIXTURE}/fixture.crt:/fixture.crt:ro
+networks:
+  default:
+    internal: true

@@ -55,4 +55,4 @@ This removes the app containers/network and preserves dependency caches and Supa
 - If ownership changes after moving a checkout between users, stop the app and recreate only this project's dependency/cache volumes. Preserve the Supabase volumes. The first startup will reinstall dependencies.
 - Raw `docker compose` commands default to UID/GID 1000; prefer the wrapper on macOS or hosts with another identity. On Windows use a WSL2 checkout and shell.
 
-Production remains a static Expo export with the hosting configuration described in [deployment](deployment.md). The development image includes compilers/test tooling and a source mount; do not expose it as the production service.
+For an immutable web image, follow the [container release guide](deployment.md#container-release). Keep this development image and its source mount off the public network.

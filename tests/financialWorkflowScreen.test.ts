@@ -66,7 +66,10 @@ import Settings from '../src/screens/Settings';
 let current: ReturnType<typeof usePlanner>;
 const screens = { Teams, Projects, Hiring, Scenarios, Settings };
 function Workflow() {
-  current = usePlanner();
+  const planner = usePlanner();
+  React.useLayoutEffect(() => {
+    current = planner;
+  }, [planner]);
   const [page, setPage] = useState<keyof typeof screens>('Teams');
   const Component = screens[page];
   return React.createElement(
@@ -85,15 +88,43 @@ function Workflow() {
     React.createElement(Component),
   );
 }
-function mount() {
-  return render(React.createElement(PlannerProvider, { children: React.createElement(Workflow) }));
+async function mount(expectedId = 'baseline') {
+  // Drain initial storage reads and scenario-change effects before operating the first form.
+  let view!: ReturnType<typeof render>;
+  await act(async () => {
+    view = render(
+      React.createElement(PlannerProvider, { children: React.createElement(Workflow) }),
+    );
+  });
+  await waitFor(() => {
+    expect(current.scenario?.id).toBe(expectedId);
+    expect(current.loading).toBe(false);
+    expect(current.forecast).toBeDefined();
+  });
+  return view;
 }
 async function fill(label: string, value: string) {
   fireEvent.change(await screen.findByLabelText(label), { target: { value } });
 }
 async function save(label = 'Save changes') {
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: label }));
-  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  const previous = current.scenario!;
+  const dialog = screen.getByRole('dialog');
+  // Let the in-memory save and effects that enable the next action finish together.
+  await act(async () => {
+    fireEvent.click(within(dialog).getByRole('button', { name: label }));
+  });
+  await waitFor(() => {
+    expect(dialog.isConnected).toBe(false);
+    expect(current.saving).toBe(false);
+    expect(current.saveUnconfirmed).toBe(false);
+    if (label === 'Duplicate scenario' || label === 'Create snapshot') {
+      expect(current.scenario?.id).toBeTruthy();
+      expect(current.scenario?.id).not.toBe(previous.id);
+    } else {
+      expect(current.scenario?.id).toBe(previous.id);
+      expect(current.scenario?.revision).toBe(previous.revision + 1);
+    }
+  });
 }
 beforeEach(() => {
   mocks.storage.clear();
@@ -133,8 +164,7 @@ afterEach(() => {
 });
 
 it('keeps an unpriced role unpriced through a level edit, hiring and reload', async () => {
-  const view = mount();
-  await waitFor(() => expect(current.scenario?.id).toBe('baseline'));
+  const view = await mount();
   fireEvent.click(screen.getByRole('button', { name: 'New team' }));
   await fill('Team name', 'Payments');
   await save();
@@ -159,8 +189,7 @@ it('keeps an unpriced role unpriced through a level edit, hiring and reload', as
   fireEvent.click(screen.getByRole('button', { name: 'Plan hire' }));
   await waitFor(() => expect(current.forecast!.monthlyCosts[0]!.complete).toBe(false));
   view.unmount();
-  mount();
-  await waitFor(() => expect(current.scenario?.id).toBe('baseline'));
+  await mount();
   expect(current.scenario!.inputs.positions[0]).toMatchObject({
     annualSalary: null,
     role: 'Engineer',
@@ -171,8 +200,7 @@ it('keeps an unpriced role unpriced through a level edit, hiring and reload', as
 });
 
 it('reprices only the requested months, retains explicit overrides and flags a cleared rate after reload', async () => {
-  const view = mount();
-  await waitFor(() => expect(current.scenario?.id).toBe('baseline'));
+  const view = await mount();
   fireEvent.click(screen.getByRole('button', { name: 'New team' }));
   await fill('Team name', 'Payments');
   await save();
@@ -195,8 +223,7 @@ it('reprices only the requested months, retains explicit overrides and flags a c
   await fill('2027-03 rate', '0.77');
   await save();
   view.unmount();
-  mount();
-  await waitFor(() => expect(current.scenario?.id).toBe('baseline'));
+  await mount();
   expect(current.forecast!.monthlyCosts.map((m) => [m.total, m.complete])).toEqual([
     [7000, true],
     [0, false],
@@ -206,8 +233,7 @@ it('reprices only the requested months, retains explicit overrides and flags a c
 
 it('connects team/project forms, staffing proposals, scenario copies and financial exports', async () => {
   const renderErrors = vi.spyOn(console, 'error');
-  const view = mount();
-  await waitFor(() => expect(current.scenario?.id).toBe('baseline'));
+  const view = await mount();
   fireEvent.click(screen.getByRole('button', { name: 'Go to Scenarios' }));
   await fill('Comparison view', 'delivery');
   fireEvent.click(screen.getByRole('button', { name: 'Export comparison CSV' }));
@@ -350,8 +376,7 @@ it('connects team/project forms, staffing proposals, scenario copies and financi
   );
   const snapshotId = current.scenario!.id;
   view.unmount();
-  mount();
-  await waitFor(() => expect(current.scenario?.id).toBe(snapshotId));
+  await mount(snapshotId);
   expect(current.scenario!.kind).toBe('snapshot');
   expect(current.forecast!.monthlyCosts.at(-1)!.cumulative).toBe(90000);
   expect(current.scenarios).toHaveLength(3);
@@ -390,8 +415,7 @@ it('isolates two current plans from a disjoint snapshot and exports the selected
   data.scenarios.push(option, snapshot);
   const before = JSON.stringify(data);
   mocks.storage.set(LOCAL_KEY, before);
-  mount();
-  await waitFor(() => expect(current.scenario?.id).toBe('baseline'));
+  await mount();
   const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
   click('Go to Scenarios');
   expect(screen.getByText(/No shared months/)).toBeTruthy();

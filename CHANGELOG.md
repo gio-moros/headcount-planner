@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added a read-only Nginx release image with a separate Compose configuration. CI checks the final runtime for high and critical package findings and verifies the delivered scripts, fonts and images byte for byte over HTTPS.
+
 - Preserve unknown pay when editing a role default, protect saved exchange rates from duplicate codes and reject numeric form entries that would lose precision. Review older zero-salary defaults, hires and rates against the original assumptions.
 
 - Compare the active plan with one alternative or all scenarios. Review monthly and running spending differences, headcount and fractional FTE at matching month-ends. CSV and Excel follow the plan selection.
