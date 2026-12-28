@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reconciled fractional FTE in the financial table with monthly exports, fixed overlapping compact project controls and updated packages to Expo SDK 58 recommendations. Use Node.js 24.15 or newer in the 24.x line for the test tooling.
+
 - Engine 2.1.1 corrects half-cent accruals and exact-tenth staffing gaps. Apply migration 009 before deploying this client. Prior reviews retain their results.
 - Financial tables and exports now flag incomplete cumulative amounts separately. Project budget balances are withheld when assigned costs are unknown.
 - Added a cross-team assignment and milestone browser check and a release export check with synthetic settings. Expanded dependency auditing to include development packages.

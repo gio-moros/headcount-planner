@@ -154,7 +154,18 @@ export default function Projects() {
               <View key={p.id} style={[styles.card, { padding: 0, overflow: 'hidden' }]}>
                 <View style={{ padding: 24, gap: 12 }}>
                   <View style={[styles.row, { justifyContent: 'space-between', flexWrap: 'wrap' }]}>
-                    <View style={[styles.row, { flexWrap: 'wrap', flex: 1, minWidth: 0 }]}>
+                    <View
+                      style={[
+                        styles.row,
+                        {
+                          flexWrap: 'wrap',
+                          flexBasis: 340,
+                          flexGrow: 1,
+                          flexShrink: 1,
+                          minWidth: 0,
+                        },
+                      ]}
+                    >
                       <View
                         style={{
                           width: 34,
@@ -169,7 +180,12 @@ export default function Projects() {
                           {String(p.priority).padStart(2, '0')}
                         </T>
                       </View>
-                      <T style={[styles.sectionTitle, { flexShrink: 1 }]}>{p.name}</T>
+                      <T
+                        accessibilityRole="header"
+                        style={[styles.sectionTitle, { flexShrink: 1, minWidth: 0 }]}
+                      >
+                        {p.name}
+                      </T>
                       <Chip
                         tone={
                           p.archived
@@ -196,7 +212,9 @@ export default function Projects() {
                                 : 'On track'}
                       </Chip>
                     </View>
-                    <View style={{ flexDirection: 'row', gap: 5 }}>
+                    <View
+                      style={{ flexDirection: 'row', gap: 5, flexWrap: 'wrap', maxWidth: '100%' }}
+                    >
                       <Button
                         small
                         onPress={() =>

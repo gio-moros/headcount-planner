@@ -33,7 +33,7 @@ for (const [name, spec] of Object.entries(cases)) {
     const forecast = calculateForecast(inputs, { version });
     const elapsedMs = Math.round(performance.now() - started);
     // These fixtures contain no half-cent ties or exact-tenth gaps affected by 2.1.1.
-    // Compare all their fields against the signed-off legacy fixture except the engine label.
+    // Compare all fields against the pre-optimization fixture except the engine label.
     const reference = version === ENGINE_VERSION ? COMPENSATION_ENGINE_VERSION : version;
     const forecastHash = hash({ ...forecast, version: reference });
     const expected = baselines.forecasts[name as keyof typeof baselines.forecasts][reference];
@@ -63,10 +63,32 @@ for (const [name, spec] of Object.entries(cases)) {
         ['periods', () => financialPeriods(forecast, 'quarter')],
       ] as const) {
         const began = performance.now();
-        const reportHash = hash(calculate());
+        const result = calculate();
         const duration = Math.round(performance.now() - began);
+        const reportHash = hash(result);
+        let comparableHash = reportHash;
+        let closingFteMatches = true;
+        if (report === 'periods') {
+          // The old report summed FTE with binary floats (639.9999999999987 for 640).
+          // Check the exact closing FTE separately, then replay only that field to
+          // keep the original hash protecting every other quarterly value.
+          const rows = result as ReturnType<typeof financialPeriods>;
+          comparableHash = hash(
+            rows.map((row, index) => {
+              const closing = forecast.monthlyCosts[index * 3 + 2]!;
+              if (row.fte !== closing.fte) {
+                closingFteMatches = false;
+                failures.push(`${size}/${row.label}: FTE differs from the closing month`);
+              }
+              const fte = forecast.capacity
+                .filter((cap) => cap.month === closing.month)
+                .reduce((total, cap) => total + cap.fte, 0);
+              return { ...row, fte };
+            }),
+          );
+        }
         const expectedReport = baselines.reports[size][report];
-        if (reportHash !== expectedReport)
+        if (comparableHash !== expectedReport)
           failures.push(`${size}/${report}: report differs from the pre-optimization contract`);
         const budgetMs = 5000;
         if (duration > budgetMs)
@@ -78,8 +100,9 @@ for (const [name, spec] of Object.entries(cases)) {
           report,
           elapsedMs: duration,
           budgetMs,
-          contractMatches: reportHash === expectedReport,
+          contractMatches: closingFteMatches && comparableHash === expectedReport,
           hash: reportHash,
+          comparableHash,
         });
       }
     }

@@ -16,7 +16,7 @@ Open `http://localhost:8081`. The app runs in a non-root Node 24 container with 
 
 ## Run locally
 
-Use Node.js 24 and npm. In a fresh checkout:
+Use Node.js 24.15+ (24.x) and npm. In a fresh checkout:
 
 ```sh
 npm ci

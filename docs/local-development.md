@@ -4,7 +4,7 @@ For a containerized app with live refresh and no host Node requirement, follow [
 
 ## Prerequisites
 
-Use Node.js 24 (see [`.nvmrc`](../.nvmrc)), npm, and `npm ci`. The shared backend also requires Docker or OrbStack and the Supabase CLI; CI pins CLI 2.121.0. No hosted account is needed for local tests.
+Use Node.js 24.15+ (24.x) (see [`.nvmrc`](../.nvmrc)), npm, and `npm ci`. The shared backend also requires Docker or OrbStack and the Supabase CLI; CI pins CLI 2.121.0. No hosted account is needed for local tests.
 
 ## Demo mode
 

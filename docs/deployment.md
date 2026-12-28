@@ -6,7 +6,7 @@ Deployment requires a chosen HTTPS host, Supabase project, email provider, servi
 
 | Value                               | Required use                                                                |
 | ----------------------------------- | --------------------------------------------------------------------------- |
-| Node.js 24                          | Reproducible build runtime; install with `npm ci`                           |
+| Node.js 24.15+ (24.x)               | Reproducible build runtime; install with `npm ci`                           |
 | `EXPO_PUBLIC_SUPABASE_URL`          | Exact HTTPS hosted Supabase API URL                                         |
 | `EXPO_PUBLIC_SUPABASE_ANON_KEY`     | Publishable or legacy anon key for that project                             |
 | Supabase administrative credentials | Protected migration environment only; never client variables or public logs |

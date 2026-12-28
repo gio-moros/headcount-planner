@@ -173,3 +173,52 @@ it('withholds remaining budget until all allocated labor and direct charges are 
     variance: null,
   });
 });
+
+it('reconciles 192 prorated salary and employer accruals against independent integer arithmetic', () => {
+  for (const [month, days] of [
+    ['2027-02', 28],
+    ['2028-02', 29],
+    ['2027-04', 30],
+    ['2027-01', 31],
+  ] as const) {
+    const s = fixture(month + '-01');
+    const fxBasisPoints = 7349;
+    s.assumptions.fx = { [month]: { CAD: fxBasisPoints / 10000 } };
+    let expectedCents = 0n;
+    const date = (day: number) => month + '-' + String(day).padStart(2, '0');
+    s.positions = Array.from({ length: 48 }, (_, i) => {
+      const first = 1 + ((i * 7) % days);
+      const last = first + ((i * 11) % (days - first + 1));
+      const annualCents = 8950001 + i * 12347;
+      const ftePercent = 1 + ((i * 13) % 100);
+      const employerBasisPoints = 1700 + i;
+      // All inputs are integers. Round the exact fraction once per line, independently
+      // of the engine's decimal arithmetic, daily loop and calendar implementation.
+      for (const share of [10000, employerBasisPoints]) {
+        const numerator =
+          BigInt(annualCents) *
+          BigInt(last - first + 1) *
+          BigInt(ftePercent) *
+          BigInt(fxBasisPoints) *
+          BigInt(share);
+        const denominator = BigInt(12 * days * 100 * 10000 * 10000);
+        expectedCents += (numerator + denominator / 2n) / denominator;
+      }
+      return {
+        ...newPosition('t', date(first)),
+        id: 'p-' + i,
+        endDate: date(last),
+        annualSalary: annualCents / 100,
+        fte: ftePercent / 100,
+        employerPercent: employerBasisPoints / 100,
+        currency: 'CAD',
+      };
+    });
+    const forecast = calculateForecast(s);
+    expect(forecast.costLines).toHaveLength(96);
+    expect(forecast.monthlyCosts[0]).toMatchObject({
+      total: Number(expectedCents) / 100,
+      complete: true,
+    });
+  }
+});

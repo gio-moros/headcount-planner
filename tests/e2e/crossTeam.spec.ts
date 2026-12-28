@@ -144,6 +144,7 @@ test('dependency staffing moves a shared checkpoint without changing payroll or 
   await page.getByRole('link', { name: 'Financial forecast', exact: true }).click();
   await expect(page.getByText(/Missing CAD → USD rate for 2027-01/)).toBeVisible();
   await expect(page.getByText('$40,000.02 · partial', { exact: true })).toBeVisible();
+  await page.screenshot({ path: 'test-results/financial-partial.png' });
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export table CSV', exact: true }).click();
   const { data, errors: parseErrors } = Papa.parse<Record<string, string>>(
