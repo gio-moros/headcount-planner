@@ -390,6 +390,10 @@ it('connects sign-in, workspace creation, financial edits, snapshots, viewer inv
   await book.xlsx.load(mocks.workbook as any);
   expect(book.getWorksheet('Monthly forecast')!.getCell('D2').value).toBe(12300);
   expect(book.getWorksheet('Monthly forecast')!.getCell('E4').value).toBe(36900);
+  expect(book.getWorksheet('Annual forecast')!.getCell('D2').value).toBe(36900);
+  expect(book.getWorksheet('Quarterly forecast')!.getCell('D2').value).toBe(36900);
+  expect(book.getWorksheet('Quarterly by team')!.getCell('G2').value).toBe(36000);
+  expect(book.getWorksheet('Quarterly by team')!.getCell('G3').value).toBe(900);
   fireEvent.click(screen.getByRole('button', { name: 'Export monthly detail CSV' }));
   const detail = Papa.parse<Record<string, string>>(mocks.download.mock.calls.at(-1)![0], {
     header: true,

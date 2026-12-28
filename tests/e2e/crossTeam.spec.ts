@@ -164,5 +164,28 @@ test('dependency staffing moves a shared checkpoint without changing payroll or 
     Complete: 'Yes',
     'Cumulative complete': 'No',
   });
+  await page.getByRole('combobox', { name: 'Financial period' }).selectOption('year');
+  await expect(page.getByText('2 of 12 months', { exact: true })).toBeVisible();
+  await expect(page.getByText('2027-01 – 2027-02', { exact: true })).toBeVisible();
+  await expect(page.getByText('Known costs only', { exact: true })).toBeInViewport();
+  await page.screenshot({ path: 'test-results/financial-annual-coverage.png' });
+  const annualDownload = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export table CSV', exact: true }).click();
+  const annual = Papa.parse<Record<string, string>>(
+    await readFile(await (await annualDownload).path(), 'utf8'),
+    { header: true, skipEmptyLines: true },
+  ).data;
+  expect(annual).toHaveLength(1);
+  expect(annual[0]).toMatchObject({
+    Period: '2027',
+    'Months included': '2',
+    'Full calendar period': 'No',
+    Complete: 'No',
+    'Incomplete categories': 'Software',
+    Software: '',
+    'Known expense USD': '40000.02',
+  });
+  await page.getByRole('combobox', { name: 'Financial table view' }).selectOption('categories');
+  await expect(page.getByText('Unpriced', { exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });

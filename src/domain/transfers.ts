@@ -1,13 +1,18 @@
 import Papa from 'papaparse';
 import Decimal from 'decimal.js';
-import { planningExportRows, projectEconomics } from './planning';
+import { attributeCosts, planningExportRows, projectEconomics } from './planning';
 import type { Expense, Forecast, Position, Scenario, ScenarioInputs } from './types';
 import { newPosition, uid } from './sample';
 import { validateInputs } from './validation';
 import { milestoneOutlook, projectPlanSummary } from './projectPlanning';
 import { projectClassification, projectThemes } from './projectClassification';
-import { strategyRollups } from './strategyRollups';
-import { withCumulativeStatus } from './financialPeriods';
+import { summarizeInvestment } from './strategyRollups';
+import {
+  financialBreakdown,
+  financialPeriodFields,
+  financialPeriods,
+  withCumulativeStatus,
+} from './financialPeriods';
 import { compareScenarios, type CalculatedScenario } from './comparison';
 export type ImportKind = 'positions' | 'estimates' | 'expenses';
 export const templates: Record<ImportKind, string> = {
@@ -196,15 +201,9 @@ export function importExpenseSummary(
   return { known: known.toNumber(), incomplete, totals };
 }
 export function forecastRows(forecast: Forecast) {
-  return withCumulativeStatus(forecast.monthlyCosts).map((m) => ({
-    Month: m.month,
-    'Month-end headcount': m.headcount,
-    'Month-end FTE': m.fte,
-    'Known expense USD': m.total,
-    'Cumulative known USD': m.cumulative,
-    Complete: m.complete ? 'Yes' : 'No',
-    'Engine version': forecast.version,
-    'Cumulative complete': m.cumulativeComplete ? 'Yes' : 'No',
+  return withCumulativeStatus(financialPeriods(forecast)).map((row) => ({
+    Month: row.label,
+    ...financialPeriodFields(row, forecast.version),
   }));
 }
 
@@ -372,12 +371,12 @@ export function projectPlanRows(inputs: ScenarioInputs, forecast: Forecast) {
   };
 }
 export function resourceExportRows(inputs: ScenarioInputs, forecast: Forecast) {
-  const team = (id: string) => inputs.teams.find((t) => t.id === id)?.name ?? id;
-  const project = (id: string) => inputs.projects.find((p) => p.id === id)?.name ?? id;
-  const position = (id: string) => {
-    const p = inputs.positions.find((p) => p.id === id);
-    return p?.name || p?.role || id;
-  };
+  const teams = new Map(inputs.teams.map((t) => [t.id, t.name]));
+  const projects = new Map(inputs.projects.map((p) => [p.id, p.name]));
+  const positions = new Map(inputs.positions.map((p) => [p.id, p.name || p.role]));
+  const team = (id: string) => teams.get(id) ?? id;
+  const project = (id: string) => projects.get(id) ?? id;
+  const position = (id: string) => positions.get(id) ?? id;
   return {
     assignments: (inputs.allocations ?? []).map((a) => ({
       Project: project(a.projectId),
@@ -437,7 +436,9 @@ export async function buildForecastWorkbook(
   comparisons: { scenario: Scenario; forecast: Forecast }[] = [],
 ) {
   const Excel = await import('exceljs');
-  const workbook = new Excel.Workbook();
+  // Metro exposes the named constructor. Native Node imports the CommonJS default.
+  const Workbook = Excel.Workbook ?? Excel.default.Workbook;
+  const workbook = new Workbook();
   workbook.creator = 'Forma';
   workbook.created = new Date();
   const sheet = (name: string, rows: Record<string, unknown>[]) => {
@@ -460,9 +461,35 @@ export async function buildForecastWorkbook(
       to: { row: rows.length + 1, column: Object.keys(rows[0]!).length },
     };
   };
-  const team = (id: string | null) =>
-    scenario.inputs.teams.find((t) => t.id === id)?.name ?? 'Shared';
-  sheet('Monthly forecast', forecastRows(forecast));
+  const teamNames = new Map(scenario.inputs.teams.map((t) => [t.id, t.name]));
+  const team = (id: string | null) => (id === null ? 'Shared' : teamNames.get(id)!);
+  const breakdown = financialBreakdown(forecast);
+  for (const [period, title] of [
+    ['month', 'Monthly'],
+    ['quarter', 'Quarterly'],
+    ['year', 'Annual'],
+  ] as const) {
+    const label = period === 'month' ? 'Month' : 'Period';
+    sheet(
+      `${title} forecast`,
+      breakdown.organization[period].map((row) => ({
+        [label]: row.label,
+        ...financialPeriodFields(row, forecast.version),
+      })),
+    );
+    sheet(
+      `${title} by team`,
+      breakdown.teams.flatMap(({ teamId, periods }) =>
+        periods[period].map((row) => ({
+          [label]: row.label,
+          'Team ID': teamId ?? '',
+          Team: team(teamId),
+          Scope: teamId === null ? 'Shared costs' : 'Team',
+          ...financialPeriodFields(row, forecast.version),
+        })),
+      ),
+    );
+  }
   sheet(
     'Teams',
     scenario.inputs.teams.map((t) => ({
@@ -489,21 +516,21 @@ export async function buildForecastWorkbook(
     'Project themes',
     projectThemes(scenario.inputs).map((t) => ({ ...t })),
   );
+  // Use the same allocation ledger for both investment views, budgets and attribution.
+  const allocation = attributeCosts(scenario.inputs, forecast);
+  const economics = projectEconomics(scenario.inputs, forecast, allocation);
   sheet(
     'Investment by business unit',
-    strategyRollups(scenario.inputs, forecast, 'businessUnit').map((r) => ({ ...r })),
+    summarizeInvestment(scenario.inputs, 'businessUnit', economics),
   );
-  sheet(
-    'Investment by theme',
-    strategyRollups(scenario.inputs, forecast, 'theme').map((r) => ({ ...r })),
-  );
-  const planning = planningExportRows(scenario.inputs, forecast);
+  sheet('Investment by theme', summarizeInvestment(scenario.inputs, 'theme', economics));
+  const planning = planningExportRows(scenario.inputs, forecast, allocation);
   sheet('Planning review', planning.review);
   sheet('Bottlenecks', planning.bottlenecks);
   sheet('Cost attribution', planning.attribution);
   sheet(
     'Project budgets',
-    projectEconomics(scenario.inputs, forecast).map((r) => ({
+    economics.map((r) => ({
       Project: r.project.name,
       'Business unit': projectClassification(scenario.inputs, r.project).businessUnit,
       'Primary theme': projectClassification(scenario.inputs, r.project).theme,
@@ -550,6 +577,8 @@ export async function buildForecastWorkbook(
     })),
   );
 
+  const expenseNames = new Map(scenario.inputs.expenses.map((e) => [e.id, e.name]));
+  const positionNames = new Map(scenario.inputs.positions.map((p) => [p.id, p.name || p.role]));
   sheet(
     'Cost detail',
     forecast.costLines.map((c) => ({
@@ -558,15 +587,13 @@ export async function buildForecastWorkbook(
       Category: c.category,
       'Source type': c.sourceType,
       Source:
-        c.sourceType === 'expense'
-          ? (scenario.inputs.expenses.find((e) => e.id === c.sourceId)?.name ?? c.sourceId)
-          : scenario.inputs.positions.find((p) => p.id === c.sourceId)?.name ||
-            scenario.inputs.positions.find((p) => p.id === c.sourceId)?.role ||
-            c.sourceId,
+        (c.sourceType === 'expense' ? expenseNames : positionNames).get(c.sourceId) ?? c.sourceId,
       'Source amount': c.sourceAmount,
       Currency: c.currency,
       USD: c.usd,
       Complete: c.usd !== null ? 'Yes' : 'No',
+      'Team ID': c.teamId ?? '',
+      'Source ID': c.sourceId,
     })),
   );
   sheet(
@@ -578,6 +605,7 @@ export async function buildForecastWorkbook(
       FTE: c.fte,
       'Available person-weeks': c.personWeeks,
       'Scheduled person-weeks': c.usedPersonWeeks,
+      'Team ID': c.teamId,
     })),
   );
   sheet(
@@ -612,7 +640,22 @@ export async function buildForecastWorkbook(
     { Setting: 'Revision', Value: scenario.revision },
     { Setting: 'Engine', Value: forecast.version },
     { Setting: 'Reporting currency', Value: 'USD' },
-    { Setting: 'Financial basis', Value: 'Accrual; known costs only when incomplete' },
+    { Setting: 'Financial basis', Value: 'Accrual. Totals include priced charges only.' },
+    {
+      Setting: 'Period coverage',
+      Value:
+        'Calendar months only. Full calendar period measures time coverage. Complete measures pricing for those months. Headcount and FTE close at the last covered month.',
+    },
+    {
+      Setting: 'Cost categories',
+      Value:
+        'Incomplete categories list missing prices. A blank cost has no known amount. A number in an incomplete category is the known subtotal.',
+    },
+    {
+      Setting: 'Team reconciliation',
+      Value:
+        'Each by-team sheet includes shared costs once. Sum a single period across teams and shared costs to reconcile to the corresponding organization forecast.',
+    },
     {
       Setting: 'Capacity model',
       Value:

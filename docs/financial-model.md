@@ -26,6 +26,12 @@ The service-date approach follows the employee-service recognition principle des
 - Open milestone target dates inform staffing-gap searches along with final delivery deadlines. Completed milestones use their recorded dates and do not generate hiring needs. Marking a milestone complete does not subtract remaining work or reconcile actual spend. A blocked status is a visible planning risk; its capacity forecast assumes the blocker is resolved, without automatically scheduling or quantifying its delay. Archived project milestones are excluded from forecasting; recorded completion history is retained.
 - Scenarios store independent aggregate inputs. Snapshots pin their calculation version as well as immutable inputs. `calculateScenarioForecast(scenario)` uses the pinned version for snapshots and the current version for editable plans. Historical snapshots without version metadata retain `2.0.0`; snapshot copies preserve their source version. Editable copies and what-if alternatives use `2.1.1`. What-if recalculates both sides on the current model to avoid attributing a model correction to the proposed change. Scenario comparisons identify differing versions, and financial CSV/XLSX exports include the version.
 
+### Reading a rolling forecast
+
+Calendar quarters and years contain only the months inside the scenario. A plan covering November through January has two months in the opening year and one in the next. No months are estimated beyond this window. Add the covered expense flows. Read headcount and FTE from the last covered month of each period. The cumulative amount starts at the beginning of the scenario and carries through year boundaries.
+
+**Full calendar period** describes time coverage. **Complete** describes whether all charges in the covered months are priced. **Cumulative complete** also checks all earlier covered months. A missing price can leave a category blank or marked unpriced. When part of that category is priced, use the known subtotal alongside **Incomplete categories**. Match the team rows by ID and add the shared costs row once for each period. Use the organization forecast as the check total.
+
 ### Interpreting a spending difference
 
 Each new workspace or blank plan requires confirmation of the capacity, cost, hiring and currency conventions. A confirmed plan can still contain unpriced work. A fully priced draft can still await review. Finance approval of the underlying estimates is a separate release decision.
