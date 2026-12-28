@@ -150,3 +150,50 @@ it('falls back to all teams if the filtered team is removed from the current pla
       .data[0]?.['Known expense USD'],
   ).toBe('20000');
 });
+
+it('keeps partial cumulative balances visible after a period recovers, scoped to the selected team', () => {
+  setPlan('Partial costs', 'Team A', 120000.06);
+  const inputs = mocks.planner.scenario.inputs;
+  inputs.assumptions.horizonMonths = 2;
+  inputs.expenses = [
+    {
+      id: 'shared',
+      name: 'Shared fee',
+      teamId: null,
+      category: 'Software',
+      amount: 200,
+      currency: 'CAD',
+      startDate: '2028-01-01',
+      endDate: null,
+      cadence: 'once',
+    },
+  ];
+  mocks.planner.forecast = calculateForecast(inputs);
+  render(React.createElement(Financial));
+  expect(screen.getByRole('alert').textContent).toContain('Missing CAD → USD rate for 2028-01.');
+  expect(screen.getByText('$20,000.02 · partial')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Export table CSV' }));
+  const rows = Papa.parse<Record<string, string>>(mocks.download.mock.calls[0]![0], {
+    header: true,
+  }).data;
+  expect(rows[0]).toMatchObject({
+    Complete: 'No',
+    'Cumulative complete': 'No',
+    'Known expense USD': '10000.01',
+  });
+  expect(rows[1]).toMatchObject({
+    Complete: 'Yes',
+    'Cumulative complete': 'No',
+    'Cumulative known USD': '20000.02',
+  });
+  fireEvent.change(screen.getByRole('combobox', { name: 'Financial table view' }), {
+    target: { value: 'categories' },
+  });
+  expect(screen.getByText('Known costs only')).toBeTruthy();
+  fireEvent.change(screen.getByRole('combobox', { name: 'Financial team filter' }), {
+    target: { value: 'Team A' },
+  });
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.queryByText('Known costs only')).toBeNull();
+  expect(screen.getAllByText('$10,000.01').length).toBeGreaterThan(1);
+});

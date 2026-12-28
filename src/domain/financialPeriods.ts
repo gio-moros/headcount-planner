@@ -61,3 +61,12 @@ export function financialPeriods(forecast: Forecast, period: string = 'month', t
     };
   });
 }
+
+/** A priced current period can still have an incomplete running balance. */
+export function withCumulativeStatus<T extends { complete: boolean }>(rows: readonly T[]) {
+  let cumulativeComplete = true;
+  return rows.map((row) => {
+    cumulativeComplete &&= row.complete;
+    return { ...row, cumulativeComplete };
+  });
+}

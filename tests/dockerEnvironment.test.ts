@@ -49,4 +49,16 @@ describe('Docker public configuration boundary', () => {
     ).not.toThrow();
     expect(() => assertLocalDockerFile('')).not.toThrow();
   });
+  it('can restart demo mode or switch from an empty demo file to local Supabase', () => {
+    expect(() =>
+      assertLocalDockerFile('EXPO_PUBLIC_SUPABASE_URL=\nEXPO_PUBLIC_SUPABASE_ANON_KEY=\n'),
+    ).not.toThrow();
+  });
+  it('inspects every URL setting, including quoted and exported duplicates', () => {
+    expect(() =>
+      assertLocalDockerFile(
+        'EXPO_PUBLIC_SUPABASE_URL=http://localhost:55421\r\n  export EXPO_PUBLIC_SUPABASE_URL = "https://remote.example"\r\n',
+      ),
+    ).toThrow('Preserve');
+  });
 });

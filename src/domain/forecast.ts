@@ -35,6 +35,8 @@ export { activeOn, positionOnDay, rampOn } from './positions';
 
 export { LEGACY_ENGINE_VERSION, PREVIOUS_ENGINE_VERSION, ENGINE_VERSION } from './versions';
 const epsilon = 1e-8;
+// Isolate precision from the decimal settings used by previously pinned forecasts.
+const Accrual = Decimal.clone({ precision: 80, rounding: Decimal.ROUND_HALF_UP });
 const rounded = (n: number, places = 4) => new Decimal(n).toDecimalPlaces(places).toNumber();
 /** Pure, deterministic calculation. A person-week is five full-capacity working days. */
 export function calculateForecast(
@@ -43,6 +45,8 @@ export function calculateForecast(
 ): Forecast {
   const version = options.version ?? ENGINE_VERSION;
   inputs = inputsForEngine(inputs, version);
+  const current = version === ENGINE_VERSION;
+  const Money = current ? Accrual : Decimal;
   const { assumptions: a } = inputs;
   const positionAt = createPositionResolver(inputs);
   const calendar = createCapacityCalendar(inputs);
@@ -138,6 +142,17 @@ export function calculateForecast(
     const working = isWorkingDay(day);
     const month = monthOf(day);
     const monthEnd = monthOf(addDays(day, 1)) !== month;
+    // Current accruals share a month-specific denominator. Sum the numerators
+    // before division so repeating daily rates cannot move a half-cent tie.
+    const monthDays = daysInMonth(day);
+    const scale = current ? monthDays * 12 : 1;
+    const annualDaily = (value: number, fte: number) => {
+      const full = new Money(value).mul(fte);
+      return current ? full : full.div(12 * monthDays);
+    };
+    const monthlyDaily = (value: number) =>
+      current ? new Money(value).mul(12) : new Money(value).div(monthDays);
+    const singleCharge = (value: number) => new Money(value).mul(scale);
     for (const original of inputs.positions) {
       if (!activeOn(original, day)) continue;
       const p = positionAt(original, day);
@@ -168,10 +183,8 @@ export function calculateForecast(
         });
         cap.personWeeks += contribution;
       }
-      const divisor = new Decimal(12).mul(daysInMonth(day));
       if (p.kind === 'employee') {
-        const salary =
-          p.annualSalary === null ? null : new Decimal(p.annualSalary).mul(p.fte).div(divisor);
+        const salary = p.annualSalary === null ? null : annualDaily(p.annualSalary, p.fte);
         if (salary === null)
           warn(
             'MISSING_COMPENSATION',
@@ -197,14 +210,7 @@ export function calculateForecast(
             p.currency,
             salary?.mul(p.employerPercent).div(100) ?? null,
           );
-        addCost(
-          day,
-          p.teamId,
-          p.id,
-          'Benefits',
-          p.currency,
-          new Decimal(p.annualBenefits).mul(p.fte).div(divisor),
-        );
+        addCost(day, p.teamId, p.id, 'Benefits', p.currency, annualDaily(p.annualBenefits, p.fte));
       } else {
         const rate = p.contractorMode === 'hourly' ? p.hourlyRate : p.monthlyFee;
         if (rate === null)
@@ -220,7 +226,7 @@ export function calculateForecast(
             p.id,
             'Contractors',
             p.currency,
-            rate === null ? null : new Decimal(rate).div(daysInMonth(day)),
+            rate === null ? null : monthlyDaily(rate),
           );
         else if (working)
           addCost(
@@ -229,12 +235,12 @@ export function calculateForecast(
             p.id,
             'Contractors',
             p.currency,
-            rate === null ? null : new Decimal(rate).mul(p.paidHoursPerWeek).div(5),
+            rate === null ? null : singleCharge(rate).mul(p.paidHoursPerWeek).div(5),
           );
       }
       if (day === p.startDate) {
-        addCost(day, p.teamId, p.id, 'Recruiting', p.currency, new Decimal(p.recruitingCost));
-        addCost(day, p.teamId, p.id, 'Equipment', p.currency, new Decimal(p.equipmentCost));
+        addCost(day, p.teamId, p.id, 'Recruiting', p.currency, singleCharge(p.recruitingCost));
+        addCost(day, p.teamId, p.id, 'Equipment', p.currency, singleCharge(p.equipmentCost));
       }
     }
     for (const expense of inputs.expenses) {
@@ -246,9 +252,7 @@ export function calculateForecast(
         expense.id,
         expense.category,
         expense.currency,
-        expense.cadence === 'once'
-          ? new Decimal(expense.amount)
-          : new Decimal(expense.amount).div(daysInMonth(day)),
+        expense.cadence === 'once' ? singleCharge(expense.amount) : monthlyDaily(expense.amount),
         'expense',
       );
     }
@@ -387,12 +391,25 @@ export function calculateForecast(
       continue;
     }
     let low = 0;
-    for (let i = 0; i < 20; i++) {
-      const mid = (low + high) / 2;
-      if (succeeds(mid)) high = mid;
-      else low = mid;
+    let fte: number;
+    if (current) {
+      // Search the actual proposal grid. A continuous approximation just above
+      // a tenth would otherwise round up to an unnecessary additional tenth.
+      let upperTenths = high * 10;
+      while (upperTenths - low > 1) {
+        const mid = Math.floor((low + upperTenths) / 2);
+        if (succeeds(mid / 10)) upperTenths = mid;
+        else low = mid;
+      }
+      fte = upperTenths / 10;
+    } else {
+      for (let i = 0; i < 20; i++) {
+        const mid = (low + high) / 2;
+        if (succeeds(mid)) high = mid;
+        else low = mid;
+      }
+      fte = Math.ceil(high * 10 - epsilon) / 10;
     }
-    const fte = Math.ceil(high * 10 - epsilon) / 10;
     staffingGaps.push({
       teamId: team.id,
       additionalFte: fte,
@@ -408,13 +425,14 @@ export function calculateForecast(
         'MISSING_FX',
         `Missing ${line.currency} → USD rate for ${line.month}. Totals are incomplete.`,
       );
+    const divisor = current ? 12 * daysInMonth(line.month + '-01') : 1;
     return {
       ...line,
-      sourceAmount: amount?.toDecimalPlaces(6).toNumber() ?? null,
+      sourceAmount: amount?.div(divisor).toDecimalPlaces(6).toNumber() ?? null,
       usd:
         amount === null || rate === undefined
           ? null
-          : amount.mul(rate).toDecimalPlaces(2).toNumber(),
+          : amount.mul(rate).div(divisor).toDecimalPlaces(2).toNumber(),
     };
   });
   let cumulative = new Decimal(0);

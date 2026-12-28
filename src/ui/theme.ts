@@ -81,6 +81,13 @@ export const styles = StyleSheet.create({
     borderColor: '#EACCC4',
   },
 });
+const usdFormat = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 2,
+});
+export const financialMoney = (amount: number) => usdFormat.format(amount);
 export const money = (amount: number, compact = false) =>
   new Intl.NumberFormat('en-US', {
     style: 'currency',

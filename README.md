@@ -2,6 +2,8 @@
 
 Forma helps engineering and finance leaders plan team capacity, project delivery, hiring, and engineering expense. It is a desktop-first React Native / Expo web application with a fictional local demo and authenticated Supabase workspaces.
 
+The current engine is **2.1.1**. Apply migrations through **009** before upgrading a shared workspace. The local setup command does this automatically. See the [audit and remaining release work](docs/system-audit.md) and [financial conventions](docs/financial-model.md).
+
 ## Run with Docker
 
 With Docker running and Supabase CLI 2.121.0 installed:
@@ -38,7 +40,7 @@ Open `http://127.0.0.1:4173`. Request an email sign-in link for `planner@example
 
 ```sh
 npm run verify
-npm audit --omit=dev --audit-level=high
+npm audit --audit-level=high
 ```
 
 `verify` checks formatting, documentation links, schema drift, TypeScript, unit/component/database tests with domain coverage thresholds, and the web export. With the local backend running:

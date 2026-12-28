@@ -27,10 +27,17 @@ jobs:
       - run: npm run docs:check
       - run: npm run schema:check
       - run: npm run typecheck
-      - run: sh -n scripts/docker-dev.sh docker/entrypoint.sh
+      - run: sh -n scripts/docker-dev.sh
+      - run: sh -n docker/entrypoint.sh
       - name: Lint GitHub Actions workflows
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
-      - run: npm audit --omit=dev --audit-level=high
+      - run: npm audit --audit-level=high
+      - name: Exercise release export with synthetic public settings
+        env:
+          EXPO_NO_DOTENV: '1'
+          EXPO_PUBLIC_SUPABASE_URL: https://planner.example.invalid
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_ci_fixture
+        run: npm run build:production
   unit:
     name: Unit and domain coverage
     runs-on: ubuntu-latest

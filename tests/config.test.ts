@@ -9,6 +9,31 @@ const config = {
   EXPO_PUBLIC_SUPABASE_ANON_KEY: 'sb_publishable_fixture',
 };
 describe('release configuration', () => {
+  it.each([
+    'https://me:secret@example.com',
+    'https://example.com/path',
+    'https://example.com?secret=unsafe',
+    'https://example.com/#test',
+    'https://127.1',
+    'https://[::1]',
+    'https://dev.localhost',
+    'https://localhost.',
+    'https://0.0.0.0',
+  ])('refuses %s as a release origin', (url) => {
+    expect(() =>
+      validatePublicConfig({ ...config, EXPO_PUBLIC_SUPABASE_URL: url }, true),
+    ).toThrow();
+  });
+  it.each([
+    'sb_publishable_',
+    'sb_publishable_bad key',
+    'sb_publishable_bad\nkey',
+    'a.eyJyb2xlIjoiYW5vbiJ9',
+  ])('rejects malformed public credentials (%#)', (key) => {
+    expect(() =>
+      validatePublicConfig({ ...config, EXPO_PUBLIC_SUPABASE_ANON_KEY: key }, true),
+    ).toThrow();
+  });
   it('supports an explicit local demo but rejects it as a production build', () => {
     expect(validatePublicConfig({})).toBe('demo');
     expect(() => validatePublicConfig({}, true)).toThrow('both');

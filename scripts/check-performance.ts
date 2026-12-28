@@ -3,6 +3,11 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { cpus } from 'node:os';
 import { calculateForecast } from '../src/domain/forecast';
+import {
+  ENGINE_VERSION,
+  COMPENSATION_ENGINE_VERSION,
+  SUPPORTED_ENGINES,
+} from '../src/domain/versions';
 import { attributeCosts, projectEconomics } from '../src/domain/planning';
 import { efficiencyReport } from '../src/domain/efficiency';
 import { financialPeriods } from '../src/domain/financialPeriods';
@@ -23,12 +28,15 @@ for (const [name, spec] of Object.entries(cases)) {
   const inputs = benchmarkFixture(spec.options);
   const invalid = validateInputs(inputs);
   if (invalid.length) throw new Error(`Invalid benchmark fixture: ${invalid.join('; ')}`);
-  for (const version of ['2.0.0', '2.0.1', '2.1.0'] as const) {
+  for (const version of SUPPORTED_ENGINES) {
     const started = performance.now();
     const forecast = calculateForecast(inputs, { version });
     const elapsedMs = Math.round(performance.now() - started);
-    const forecastHash = hash(forecast);
-    const expected = baselines.forecasts[name as keyof typeof baselines.forecasts][version];
+    // These fixtures contain no half-cent ties or exact-tenth gaps affected by 2.1.1.
+    // Compare all their fields against the signed-off legacy fixture except the engine label.
+    const reference = version === ENGINE_VERSION ? COMPENSATION_ENGINE_VERSION : version;
+    const forecastHash = hash({ ...forecast, version: reference });
+    const expected = baselines.forecasts[name as keyof typeof baselines.forecasts][reference];
     if (forecastHash !== expected)
       failures.push(`${name}/${version}: forecast differs from the pre-optimization contract`);
     if (elapsedMs > spec.budgetMs)
@@ -42,10 +50,11 @@ for (const [name, spec] of Object.entries(cases)) {
       positions: inputs.positions.length,
       elapsedMs,
       budgetMs: spec.budgetMs,
+      reference,
       forecastHash,
       contractMatches: forecastHash === expected,
     });
-    if (version === '2.1.0' && (name === 'complex' || name === 'large')) {
+    if (version === ENGINE_VERSION && (name === 'complex' || name === 'large')) {
       const size = name === 'large' ? '100' : '36';
       for (const [report, calculate] of [
         ['attribution', () => attributeCosts(inputs, forecast)],

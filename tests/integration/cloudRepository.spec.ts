@@ -354,4 +354,50 @@ describe('the application CloudRepository against real local Supabase', () => {
     expect(await repo.list(target)).toEqual({ workspaces: [], scenarios: [] });
     await expect(repo.save(baseline, baseline.inputs)).rejects.toThrow('Not authorized');
   });
+
+  it('preserves prior accruals on shared reviews and reconciles corrected cents and incomplete cumulative costs in XLSX', async () => {
+    await signIn(0);
+    const inputs = financialInputs();
+    Object.assign(inputs.positions[0]!, { annualSalary: 120000.06, employerPercent: 0 });
+    inputs.expenses = [
+      {
+        id: 'shared',
+        name: 'Setup',
+        teamId: null,
+        category: 'Software',
+        amount: 150,
+        currency: 'CAD',
+        startDate: '2027-01-01',
+        endDate: null,
+        cadence: 'once',
+      },
+    ];
+    const plan = await repo.create(workspaces[0]!, 'Current accrual check', inputs);
+    const old = await client.rpc('clone_scenario_versioned', {
+      source_id: plan.id,
+      expected_revision: plan.revision,
+      new_name: 'Prior accrual review',
+      as_snapshot: true,
+      engine_version: '2.1.0',
+    });
+    expect(old.error).toBeNull();
+    const before = (await repo.list(plan.workspaceId)).scenarios.find(
+      (row) => row.id === old.data.id,
+    )!;
+    const preserved = await repo.clone(before, 'Unchanged prior accrual copy', true);
+    expect(preserved.snapshotEngineVersion).toBe('2.1.0');
+    expect(calculateScenarioForecast(preserved).monthlyCosts[0]!.total).toBe(10000);
+    const review = await repo.clone(plan, 'Corrected accrual review', true);
+    expect(review.snapshotEngineVersion).toBe('2.1.1');
+    const forecast = calculateScenarioForecast(review);
+    const bytes = await buildForecastWorkbook(review, forecast);
+    const book = new Excel.Workbook();
+    await book.xlsx.load(bytes as any);
+    const sheet = book.getWorksheet('Monthly forecast')!;
+    const column = (name: string) => (sheet.getRow(1).values as string[]).indexOf(name);
+    expect(sheet.getCell(2, column('Known expense USD')).value).toBe(10000.01);
+    expect(sheet.getCell(3, column('Cumulative known USD')).value).toBe(20000.02);
+    expect(sheet.getCell(3, column('Complete')).value).toBe('Yes');
+    expect(sheet.getCell(3, column('Cumulative complete')).value).toBe('No');
+  });
 });

@@ -4,7 +4,14 @@ import { assertInputs } from './validation';
 
 export const LEGACY_ENGINE_VERSION = '2.0.0';
 export const PREVIOUS_ENGINE_VERSION = '2.0.1';
-export const ENGINE_VERSION = '2.1.0';
+export const COMPENSATION_ENGINE_VERSION = '2.1.0';
+export const ENGINE_VERSION = '2.1.1';
+export const SUPPORTED_ENGINES = [
+  LEGACY_ENGINE_VERSION,
+  PREVIOUS_ENGINE_VERSION,
+  COMPENSATION_ENGINE_VERSION,
+  ENGINE_VERSION,
+] as const;
 
 export function scenarioEngineVersion(scenario: Pick<Scenario, 'kind' | 'snapshotEngineVersion'>) {
   return scenario.kind === 'snapshot'
@@ -14,13 +21,13 @@ export function scenarioEngineVersion(scenario: Pick<Scenario, 'kind' | 'snapsho
 
 /** Validate the version's interpreted inputs, retaining the stored record unchanged. */
 export function inputsForEngine(inputs: unknown, version: string): ScenarioInputs {
-  if (![ENGINE_VERSION, PREVIOUS_ENGINE_VERSION, LEGACY_ENGINE_VERSION].includes(version))
+  if (!SUPPORTED_ENGINES.some((supported) => supported === version))
     throw new Error(
       'This calculation version is not supported. Update the application to open this snapshot.',
     );
   let interpreted = inputs;
   if (
-    version !== ENGINE_VERSION &&
+    (version === LEGACY_ENGINE_VERSION || version === PREVIOUS_ENGINE_VERSION) &&
     inputs !== null &&
     typeof inputs === 'object' &&
     'changes' in inputs &&

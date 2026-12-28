@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { View } from 'react-native';
-import { financialPeriods } from '../domain/financialPeriods';
+import { financialPeriods, withCumulativeStatus } from '../domain/financialPeriods';
 import { ArrowDownToLine, Plus } from 'lucide-react-native';
 import { usePlanner } from '../data/PlannerContext';
 import { sortedTeams, teamLabel } from '../domain/teams';
@@ -12,7 +12,7 @@ import {
   exportWorkbook,
   scenarioExportContext,
 } from '../domain/transfers';
-import { money, number, styles } from '../ui/theme';
+import { financialMoney, styles } from '../ui/theme';
 import {
   Banner,
   Button,
@@ -43,7 +43,21 @@ function ScenarioFinancial() {
     f = forecast;
   const team =
     selectedTeam === 'shared' || s.teams.some((t) => t.id === selectedTeam) ? selectedTeam : 'all';
-  const rows = financialPeriods(f, period, team);
+  const rows = withCumulativeStatus(financialPeriods(f, period, team));
+  const unpriced = f.costLines.filter(
+    (line) =>
+      line.usd === null &&
+      (team === 'all' || (team === 'shared' ? line.teamId === null : line.teamId === team)),
+  );
+  const issues = new Set<string>();
+  for (const line of unpriced) {
+    if (line.sourceAmount === null) {
+      const position = s.positions.find((item) => item.id === line.sourceId);
+      issues.add(`Missing compensation for ${position?.name || position?.role || line.sourceId}.`);
+    }
+    if (line.currency !== 'USD' && s.assumptions.fx[line.month]?.[line.currency] === undefined)
+      issues.add(`Missing ${line.currency} → USD rate for ${line.month}.`);
+  }
   const exportFile = async () => {
     setExporting(true);
     setError('');
@@ -67,6 +81,7 @@ function ScenarioFinancial() {
             'Known expense USD': r.total,
             'Cumulative known USD': r.cumulative,
             Complete: r.complete ? 'Yes' : 'No',
+            'Cumulative complete': r.cumulativeComplete ? 'Yes' : 'No',
             ...r.categories,
             ...scenarioExportContext(scenario, f),
             'Team scope ID': team,
@@ -91,7 +106,7 @@ function ScenarioFinancial() {
       <PageHeading
         eyebrow="Financial outlook"
         title="Every seat. Every dollar."
-        description="A complete engineering expense forecast, from compensation to cloud costs."
+        description="Review engineering expenses by team, period, and cost category."
         actions={
           <>
             <Button variant="secondary" onPress={exportFiltered}>
@@ -126,15 +141,14 @@ function ScenarioFinancial() {
         }
       />
       {!!error && <Banner error>{error}</Banner>}
-      {f.warnings.filter((w) => w.code === 'MISSING_FX' || w.code === 'MISSING_COMPENSATION')
-        .length > 0 && (
+      {rows.some((row) => !row.complete) && (
         <Banner error>
-          Forecast incomplete. The table shows known costs only.{' '}
-          {f.warnings
-            .filter((w) => w.code === 'MISSING_FX' || w.code === 'MISSING_COMPENSATION')
-            .slice(0, 3)
-            .map((w) => w.message)
-            .join(' ')}
+          Forecast incomplete. The table shows known costs only. Check the monthly detail for
+          missing compensation or exchange rates. Cumulative amounts stay incomplete after the first
+          unpriced period. {[...issues].slice(0, 3).join(' ')}
+          {issues.size > 3
+            ? ` Plus ${issues.size - 3} more. Export monthly detail to review all missing costs.`
+            : ''}
         </Banner>
       )}
       <View
@@ -182,7 +196,7 @@ function ScenarioFinancial() {
       </T>
       <View style={[styles.card, { padding: 0, overflow: 'hidden', marginBottom: 28 }]}>
         <DataTable
-          minWidth={view === 'summary' ? 800 : 1550}
+          minWidth={view === 'summary' ? 950 : 1750}
           columns={
             view === 'summary'
               ? [
@@ -191,12 +205,13 @@ function ScenarioFinancial() {
                   { label: 'FTE' },
                   { label: 'Expense USD', flex: 1.3 },
                   { label: 'Cumulative USD', flex: 1.3 },
-                  { label: 'Completeness' },
+                  { label: 'Period status', width: 150 },
                 ]
               : [
                   { label: 'Period', width: 110 },
                   ...COST_CATEGORIES.map((c) => ({ label: c, width: 135 })),
-                  { label: 'Total', width: 130 },
+                  { label: 'Total', width: 145 },
+                  { label: 'Period status', width: 150 },
                 ]
           }
           rows={rows.map((r) =>
@@ -204,17 +219,22 @@ function ScenarioFinancial() {
               ? [
                   r.label,
                   r.headcount,
-                  number(r.fte),
-                  money(r.total),
-                  money(r.cumulative),
+                  r.fte.toLocaleString('en-US', { maximumFractionDigits: 4 }),
+                  financialMoney(r.total),
+                  r.cumulativeComplete
+                    ? financialMoney(r.cumulative)
+                    : financialMoney(r.cumulative) + ' · partial',
                   <Chip tone={r.complete ? 'green' : 'amber'}>
                     {r.complete ? 'Complete' : 'Known costs only'}
                   </Chip>,
                 ]
               : [
                   r.label,
-                  ...COST_CATEGORIES.map((c) => money(r.categories[c] ?? 0)),
-                  money(r.total),
+                  ...COST_CATEGORIES.map((c) => financialMoney(r.categories[c] ?? 0)),
+                  financialMoney(r.total),
+                  <Chip tone={r.complete ? 'green' : 'amber'}>
+                    {r.complete ? 'Complete' : 'Known costs only'}
+                  </Chip>,
                 ],
           )}
         />

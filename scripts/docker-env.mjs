@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { validatePublicConfig } from './check-config.mjs';
+import { assertLocalSettings, validatePublicConfig } from './check-config.mjs';
 
 export function localDockerEnvironment(status) {
   const values = status.env ?? status;
@@ -24,11 +24,7 @@ export function localDockerEnvironment(status) {
   return env;
 }
 export function assertLocalDockerFile(text) {
-  const configured = text.match(/^EXPO_PUBLIC_SUPABASE_URL\s*=\s*["']?([^\s"']+)/m)?.[1];
-  if (configured && !['127.0.0.1', 'localhost'].includes(new URL(configured).hostname))
-    throw new Error(
-      'Preserve the hosted .env.docker.local configuration before using local development.',
-    );
+  assertLocalSettings(text, '.env.docker.local');
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {

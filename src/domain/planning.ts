@@ -252,8 +252,7 @@ export function attributeCosts(s: ScenarioInputs, f: Forecast): AttributionLine[
   }
   return result;
 }
-export function projectEconomics(s: ScenarioInputs, f: Forecast) {
-  const lines = attributeCosts(s, f);
+export function projectEconomics(s: ScenarioInputs, f: Forecast, lines = attributeCosts(s, f)) {
   const byProject = new Map<string | null, AttributionLine[]>();
   for (const line of lines) {
     const rows = byProject.get(line.projectId) ?? [];
@@ -263,13 +262,16 @@ export function projectEconomics(s: ScenarioInputs, f: Forecast) {
   return s.projects.map((project) => {
     const selected = byProject.get(project.id) ?? [];
     const cost = selected.reduce((n, l) => n.add(l.usd), new Decimal(0)).toNumber();
+    const complete = selected.every((l) => l.complete);
     return {
       project,
       cost,
-      complete: selected.every((l) => l.complete),
+      complete,
       budget: project.budgetUSD ?? null,
       variance:
-        project.budgetUSD == null ? null : new Decimal(project.budgetUSD).sub(cost).toNumber(),
+        !complete || project.budgetUSD == null
+          ? null
+          : new Decimal(project.budgetUSD).sub(cost).toNumber(),
     };
   });
 }

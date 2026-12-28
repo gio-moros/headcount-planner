@@ -2,8 +2,12 @@
 
 ## Unreleased
 
+- Engine 2.1.1 corrects half-cent accruals and exact-tenth staffing gaps. Apply migration 009 before deploying this client. Prior reviews retain their results.
+- Financial tables and exports now flag incomplete cumulative amounts separately. Project budget balances are withheld when assigned costs are unknown.
+- Added a cross-team assignment and milestone browser check and a release export check with synthetic settings. Expanded dependency auditing to include development packages.
+
 - Added a non-root Docker development environment with live refresh, isolated dependencies, safe local Supabase setup and documented lifecycle commands.
-- Indexed effective position terms, calendars and cost attribution; preserved complete outputs for all three calculation versions while substantially reducing large-portfolio calculation time.
+- Indexed effective position terms, calendars and cost attribution; preserved complete outputs for the three historical calculation versions while substantially reducing large-portfolio calculation time.
 - Added deterministic financial/capacity reconciliation cases, a 36-team real-backend concurrency case, 36-team browser/export coverage, Docker browser checks and versioned performance regression gates.
 - Recorded the current system audit and remaining hosted release/scale requirements.
 
