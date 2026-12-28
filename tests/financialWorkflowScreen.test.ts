@@ -109,7 +109,10 @@ async function fill(label: string, value: string) {
 async function save(label = 'Save changes') {
   const previous = current.scenario!;
   const dialog = screen.getByRole('dialog');
-  fireEvent.click(within(dialog).getByRole('button', { name: label }));
+  // Let the in-memory save and effects that enable the next action finish together.
+  await act(async () => {
+    fireEvent.click(within(dialog).getByRole('button', { name: label }));
+  });
   await waitFor(() => {
     expect(dialog.isConnected).toBe(false);
     expect(current.saving).toBe(false);

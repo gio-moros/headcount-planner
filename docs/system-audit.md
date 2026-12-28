@@ -50,6 +50,8 @@ This audit covers the planning engine, derived reports and exports, persistence 
 
 29. **File checks missed binary assets and real serving behavior.** The deployment check now includes Expo PNG and TrueType assets. The release image runs with a read-only root and serves SPA routes with security and cache headers. CI compares an isolated HTTPS instance against the export and checks that missing files return 404. A hosted proxy, DNS, certificate, sign-in redirects and operational ownership still need deployment-specific evidence.
 
+30. **The runtime packages needed a separate audit.** The pinned web-server base initially carried seven distinct package advisories across BusyBox, two related packages and zlib. The release stage now requires patched package versions. The same high/critical package check rejected the original image and accepted the patched image. CI runs it against the assembled runtime archive. Scans depend on the available advisory database and image architecture.
+
 ## Accuracy and safety evidence
 
 | Boundary              | Evidence and practical limit                                                                                                                                                                                                                                                                                                                                                                                                  |

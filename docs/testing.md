@@ -83,6 +83,8 @@ The browser suite observes worker startup and termination. The 100-team case swi
 
 Run `sh scripts/docker-release-test.sh` with Docker Compose 2.24.4 or later and OpenSSL 3. The Quality job runs this same command. It builds the [release image](deployment.md#container-release), generates a temporary certificate for `release.test` and starts the service on a private Docker network with no published ports. A separate container trusts that certificate for the test and compares actual HTTPS responses to the build. It checks all eleven routes, response headers, MIME types, deferred scripts, workers, fonts, images and cache policy. It also checks that four missing or private files return 404. The script removes the test containers, network and certificate on exit. The report at `test-results/release-container.json` lists the verified paths without response bodies or credentials.
 
+The rehearsal calls `sh scripts/check-image.sh IMAGE` after building the image. The scanner reads a temporary archive of the final runtime image, without access to the Docker socket or checkout. It downloads the package advisory database to a disposable Docker volume. Reserve several GB of Docker disk space. CI stops on a failed scan or a high or critical finding, including findings without a published fix. The npm audit runs separately. To pick up newer Alpine packages, review the pinned base digest and version floors in the [Dockerfile](../Dockerfile) and rebuild with `--no-cache`. Recheck the exact target architecture after any update.
+
 The isolated test does not exercise a production identity provider. Use `npm run deployment:check` with a configured HTTPS origin for the live checks described in [deployment](deployment.md).
 
 ## CI contract
@@ -91,7 +93,7 @@ The isolated test does not exercise a production identity provider. Use `npm run
 
 | Check                          | Required behavior                                                                                                                                                       |
 | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Quality                        | Formatting, docs links/scripts, generated schema, TypeScript, actionlint workflow validation, all-dependency audit and HTTPS test of the production image               |
+| Quality                        | Formatting, docs links/scripts, generated schema, TypeScript, actionlint workflow validation, npm audit, runtime package scan and HTTPS test of the production image    |
 | Unit and domain coverage       | Unit/component/PGlite suite and coverage thresholds                                                                                                                     |
 | Demo browser                   | Demo build and eleven Playwright journeys, including monthly comparisons, concurrent saves, 36-team navigation, 100-team cancellation and reconciled CSV/XLSX downloads |
 | Shared backend and recovery    | Local Supabase startup, seed, integration, shared build/browser journey and isolated restore drill                                                                      |

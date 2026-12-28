@@ -34,6 +34,7 @@ EOF
 # The key is for this test only. Keep the enclosing directory private on the runner.
 chmod 644 "$TLS_FIXTURE/fixture.key" "$TLS_FIXTURE/fixture.crt" "$TLS_FIXTURE/listener.conf"
 release_compose build web check
+sh scripts/check-image.sh "$PLANNER_IMAGE"
 release_compose up -d --wait --wait-timeout 60 web
 release_compose exec -T web sh -ec 'test "$(id -u)" != 0 && test ! -w /srv/planner && test ! -e /srv/planner/.env && ! command -v node'
 mkdir -p test-results

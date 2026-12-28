@@ -22,11 +22,14 @@ Run these commands from a clean checkout after preparing the intended backend. S
 ```sh
 export PLANNER_IMAGE="forma-web:staging-$(git rev-parse HEAD)"
 docker compose --env-file /dev/null -f compose.release.yaml build web
+sh scripts/check-image.sh "$PLANNER_IMAGE"
 docker image inspect "$PLANNER_IMAGE" --format '{{.Id}}'
 docker compose --env-file /dev/null -f compose.release.yaml up -d --no-build --wait web
 ```
 
 The service listens on host loopback port 8080, configurable through `PLANNER_PORT`. Configure the host's HTTPS proxy to forward the chosen origin to that port, including asset paths. The [server configuration](../docker/nginx.conf) sends the application shell for section routes, returns 404 for missing assets and disables caching of the shell. Only fingerprinted assets have long-lived caching. The runtime uses a read-only root, a small temporary filesystem and no Linux capabilities. Docker checks that the local HTML entry point responds. This health check cannot assess email, authentication or the database.
+
+The package check uses a temporary Docker image archive and downloads the advisory database. It fails on high or critical findings. Run it for each architecture you intend to deploy and repeat it before promoting retained images. See [test details](testing.md#release-artifact-checks).
 
 Record the image ID and, if using a registry, the immutable digest. Preserve an earlier compatible image separately. Do not rebuild when promoting an image within an environment. A new backend URL or key requires a new build. To roll back, select the retained image for the **same** backend in `PLANNER_IMAGE`, verify its ID or digest and repeat the `up` command with `--no-build`. Test the restored version using the checks below before accepting the rollback.
 

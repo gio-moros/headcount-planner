@@ -29,6 +29,7 @@ jobs:
       - run: npm run typecheck
       - run: sh -n scripts/docker-dev.sh
       - run: sh -n scripts/docker-release-test.sh
+      - run: sh -n scripts/check-image.sh
       - run: sh -n docker/entrypoint.sh
       - name: Lint GitHub Actions workflows
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
