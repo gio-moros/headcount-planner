@@ -231,6 +231,15 @@ test('shared sign-in, staffing, financial exports, conflicts, snapshots and view
     const detail = await csvDownload(viewer, 'Export monthly detail CSV');
     expect(detail.reduce((sum, row) => sum + Number(row['Known expense USD']), 0)).toBe(36900);
     expect(detail.every((row) => row['Scenario ID'] === baselineId)).toBe(true);
+    await viewer.getByRole('combobox', { name: 'Financial period' }).selectOption('year');
+    await expect(viewer.getByText('3 of 12 months', { exact: true })).toBeVisible();
+    const annual = (await csvDownload(viewer, 'Export table CSV'))[0]!;
+    expect(annual).toMatchObject({
+      'Full calendar period': 'No',
+      Complete: 'Yes',
+      'Known expense USD': '36900',
+      'Month-end headcount': '1',
+    });
     const downloading = viewer.waitForEvent('download');
     await viewer.getByRole('button', { name: 'Export full workbook', exact: true }).click();
     const file = await (await downloading).path();
@@ -239,6 +248,13 @@ test('shared sign-in, staffing, financial exports, conflicts, snapshots and view
     await workbook.xlsx.readFile(file);
     expect(workbook.getWorksheet('Monthly forecast')!.getCell('D2').value).toBe(12300);
     expect(workbook.getWorksheet('Monthly forecast')!.getCell('E4').value).toBe(36900);
+    expect(workbook.getWorksheet('Annual forecast')!.getCell('D2').value).toBe(
+      Number(annual['Known expense USD']),
+    );
+    expect(workbook.getWorksheet('Quarterly forecast')!.getCell('D2').value).toBe(36900);
+    const byTeam = workbook.getWorksheet('Annual by team')!;
+    expect(byTeam.rowCount).toBe(3);
+    expect([byTeam.getCell('G2').value, byTeam.getCell('G3').value]).toEqual([36000, 900]);
     await navigate(viewer, 'Scenarios');
     const comparisons = await csvDownload(viewer, 'Export comparison CSV');
     expect(

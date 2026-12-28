@@ -30,6 +30,7 @@
     "docker:dev": "sh scripts/docker-dev.sh",
     "docker:demo": "sh scripts/docker-dev.sh demo",
     "docker:check": "sh scripts/docker-dev.sh check",
+    "workbook:check": "tsx scripts/check-workbook.ts",
     "benchmark:check": "tsx scripts/check-performance.ts"
   },
   "dependencies": {

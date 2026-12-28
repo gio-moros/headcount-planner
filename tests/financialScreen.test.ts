@@ -210,3 +210,99 @@ it('keeps assumption review distinct from complete pricing for snapshots and pla
   view.rerender(React.createElement(Financial));
   expect(screen.queryByText(/Draft forecast/)).toBeNull();
 });
+
+it('shows and exports the covered months of a priced partial year without annualizing', () => {
+  setPlan('Rolling', 'Team A', 120000);
+  const { inputs } = mocks.planner.scenario;
+  inputs.assumptions.startDate = '2028-11-01';
+  inputs.assumptions.horizonMonths = 3;
+  inputs.assumptions.confirmed = true;
+  inputs.positions[0].endDate = '2028-12-31';
+  mocks.planner.forecast = calculateForecast(inputs);
+  render(React.createElement(Financial));
+  fireEvent.change(screen.getByLabelText('Financial period'), { target: { value: 'year' } });
+  expect(screen.getByText('2 of 12 months')).toBeTruthy();
+  expect(screen.getByText('1 of 12 months')).toBeTruthy();
+  expect(screen.getByText('2028-11 – 2028-12')).toBeTruthy();
+  expect(screen.getByText(/only part of a calendar year/)).toBeTruthy();
+  expect(screen.getAllByText('Complete')).toHaveLength(2);
+  fireEvent.click(screen.getByRole('button', { name: 'Export table CSV' }));
+  const rows = Papa.parse<Record<string, string>>(mocks.download.mock.calls.at(-1)![0], {
+    header: true,
+  }).data;
+  expect(rows).toHaveLength(2);
+  expect(rows[0]).toMatchObject({
+    Period: '2028',
+    'First covered month': '2028-11',
+    'Last covered month': '2028-12',
+    'Months included': '2',
+    'Months in calendar period': '12',
+    'Full calendar period': 'No',
+    Complete: 'Yes',
+    'Known expense USD': '20000',
+    'Month-end FTE': '1',
+  });
+  expect(rows[1]).toMatchObject({
+    Period: '2029',
+    'Months included': '1',
+    'Month-end FTE': '0',
+    'Known expense USD': '0',
+    'Cumulative known USD': '20000',
+  });
+  fireEvent.change(screen.getByLabelText('Financial period'), { target: { value: 'month' } });
+  expect(screen.queryByText(/only part of a calendar/)).toBeNull();
+});
+
+it('marks a partially priced category and leaves the entirely unpriced scope blank in CSV', () => {
+  setPlan('Pricing', 'Team A', 120000);
+  const { inputs } = mocks.planner.scenario;
+  inputs.assumptions.horizonMonths = 3;
+  const fee = {
+    id: 'fee',
+    teamId: null,
+    name: 'Subscription',
+    currency: 'CAD',
+    category: 'Software',
+    amount: 250,
+    cadence: 'once',
+    startDate: '2028-01-01',
+    endDate: null,
+  };
+  inputs.expenses = [fee, { ...fee, id: 'seat', teamId: 'Team A', amount: 0.07, currency: 'USD' }];
+  mocks.planner.forecast = calculateForecast(inputs);
+  render(React.createElement(Financial));
+  fireEvent.change(screen.getByLabelText('Financial period'), { target: { value: 'quarter' } });
+  fireEvent.change(screen.getByLabelText('Financial table view'), {
+    target: { value: 'categories' },
+  });
+  expect(screen.queryByText(/only part of a calendar/)).toBeNull();
+  expect(screen.getByText('$0.07 · partial')).toBeTruthy();
+  const exported = () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Export table CSV' }));
+    return Papa.parse<Record<string, string>>(mocks.download.mock.calls.at(-1)![0], {
+      header: true,
+    }).data[0]!;
+  };
+  expect(exported()).toMatchObject({
+    Period: '2028 Q1',
+    'Full calendar period': 'Yes',
+    Complete: 'No',
+    Software: '0.07',
+    'Incomplete categories': 'Software',
+    'Known expense USD': '30000.07',
+  });
+  fireEvent.change(screen.getByLabelText('Financial team filter'), { target: { value: 'shared' } });
+  expect(screen.getByText('Unpriced')).toBeTruthy();
+  expect(exported()).toMatchObject({
+    Software: '',
+    'Incomplete categories': 'Software',
+    Complete: 'No',
+  });
+  fireEvent.change(screen.getByLabelText('Financial team filter'), { target: { value: 'Team A' } });
+  expect(screen.queryByText('Unpriced')).toBeNull();
+  expect(exported()).toMatchObject({
+    Software: '0.07',
+    'Incomplete categories': '',
+    Complete: 'Yes',
+  });
+});

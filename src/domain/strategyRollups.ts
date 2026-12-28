@@ -9,7 +9,18 @@ export function strategyRollups(
   projects: Project[] = s.projects,
 ) {
   const ids = new Set(projects.map((p) => p.id));
-  const economics = projectEconomics(s, f).filter((r) => ids.has(r.project.id));
+  return summarizeInvestment(
+    s,
+    dimension,
+    projectEconomics(s, f).filter((r) => ids.has(r.project.id)),
+  );
+}
+
+export function summarizeInvestment(
+  s: ScenarioInputs,
+  dimension: 'businessUnit' | 'theme',
+  economics: ReturnType<typeof projectEconomics>,
+) {
   const definitions = dimension === 'businessUnit' ? (s.businessUnits ?? []) : projectThemes(s);
   const key = dimension === 'businessUnit' ? 'businessUnitId' : 'themeId';
   const sum = (values: number[]) => values.reduce((n, v) => n.add(v), new Decimal(0)).toNumber();

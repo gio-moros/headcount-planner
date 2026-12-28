@@ -130,11 +130,11 @@ it('keeps failed invitation acceptance recoverable without claiming workspace cr
 });
 
 it('retries a failed workspace creation and preserves entered fields', async () => {
-  mocks.rpc.mockImplementation(async (name) =>
-    name === 'create_workspace'
-      ? { error: { message: 'Creation failed' } }
-      : { data: [], error: null },
-  );
+  const firstAttempt = deferred<{ error: { message: string } }>();
+  mocks.rpc
+    .mockResolvedValueOnce({ data: [], error: null })
+    .mockReturnValueOnce(firstAttempt.promise)
+    .mockResolvedValueOnce({ data: 'workspace', error: null });
   render(React.createElement(WorkspaceSetup));
   await screen.findByText('No pending invitations.');
   fireEvent.change(screen.getByRole('textbox', { name: 'Workspace name' }), {
@@ -142,15 +142,22 @@ it('retries a failed workspace creation and preserves entered fields', async () 
   });
   fireEvent.click(screen.getByRole('button', { name: 'Create workspace' }));
   fireEvent.click(screen.getByRole('checkbox'));
-  fireEvent.click(screen.getByRole('button', { name: 'Confirm and create workspace' }));
-  await screen.findByText('Creation failed');
+  const submit = () => screen.getByRole('button', { name: 'Confirm and create workspace' });
+  fireEvent.click(submit());
+  expect(submit().getAttribute('aria-disabled')).toBe('true');
+  fireEvent.click(submit());
+  expect(mocks.rpc).toHaveBeenCalledTimes(2); // Invitation lookup and one creation request.
+  await act(async () => firstAttempt.resolve({ error: { message: 'Creation failed' } }));
+  expect(screen.getByText('Creation failed')).toBeTruthy();
+  expect(submit().getAttribute('aria-disabled')).not.toBe('true');
   expect(
     (screen.getByRole('textbox', { name: 'Workspace name', hidden: true }) as HTMLInputElement)
       .value,
   ).toBe('Engineering');
-  mocks.rpc.mockResolvedValue({ data: 'workspace', error: null });
-  fireEvent.click(screen.getByRole('button', { name: 'Confirm and create workspace' }));
-  await waitFor(() => expect(mocks.planner.reload).toHaveBeenCalledOnce());
+  await act(async () => fireEvent.click(submit()));
+  expect(mocks.rpc.mock.calls[1][0]).toBe('create_workspace');
+  expect(mocks.rpc.mock.calls[2]).toEqual(mocks.rpc.mock.calls[1]);
+  expect(mocks.planner.reload).toHaveBeenCalledOnce();
   expect(screen.queryByText('Creation failed')).toBeNull();
 });
 

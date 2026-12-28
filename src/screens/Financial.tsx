@@ -1,6 +1,12 @@
 import React, { useState } from 'react';
 import { View } from 'react-native';
-import { financialPeriods, withCumulativeStatus } from '../domain/financialPeriods';
+import {
+  categoryAmount,
+  financialPeriodFields,
+  financialPeriods,
+  withCumulativeStatus,
+  type FinancialPeriod,
+} from '../domain/financialPeriods';
 import { ArrowDownToLine, Plus } from 'lucide-react-native';
 import { AssumptionsNotice } from '../ui/AssumptionsNotice';
 import { usePlanner } from '../data/PlannerContext';
@@ -45,6 +51,17 @@ function ScenarioFinancial() {
   const team =
     selectedTeam === 'shared' || s.teams.some((t) => t.id === selectedTeam) ? selectedTeam : 'all';
   const rows = withCumulativeStatus(financialPeriods(f, period, team));
+  const periodLabel = (row: FinancialPeriod) => {
+    const { from, through, months, expectedMonths, fullPeriod } = row.coverage;
+    if (period === 'month') return row.label;
+    return (
+      <View style={{ gap: 3 }}>
+        <T style={styles.label}>{row.label}</T>
+        <T style={styles.caption}>{from === through ? from : `${from} – ${through}`}</T>
+        {!fullPeriod && <Chip tone="amber">{`${months} of ${expectedMonths} months`}</Chip>}
+      </View>
+    );
+  };
   const unpriced = f.costLines.filter(
     (line) =>
       line.usd === null &&
@@ -77,13 +94,7 @@ function ScenarioFinancial() {
         csvString(
           rows.map((r) => ({
             Period: r.label,
-            'Month-end headcount': r.headcount,
-            'Month-end FTE': r.fte,
-            'Known expense USD': r.total,
-            'Cumulative known USD': r.cumulative,
-            Complete: r.complete ? 'Yes' : 'No',
-            'Cumulative complete': r.cumulativeComplete ? 'Yes' : 'No',
-            ...r.categories,
+            ...financialPeriodFields(r, f.version),
             ...scenarioExportContext(scenario, f),
             'Team scope ID': team,
             'Team scope':
@@ -159,7 +170,7 @@ function ScenarioFinancial() {
           { justifyContent: 'space-between', marginBottom: 18, flexWrap: 'wrap' },
         ]}
       >
-        <View style={styles.row}>
+        <View style={[styles.row, { flexWrap: 'wrap', flexShrink: 1 }]}>
           <Select
             label="Financial period"
             value={period}
@@ -190,36 +201,45 @@ function ScenarioFinancial() {
             ]}
           />
         </View>
-        <T style={styles.caption}>USD · Accrual basis · Headcount & FTE at period-end</T>
+        <T style={styles.caption}>
+          USD · Accrual basis · Headcount & FTE at last covered month-end
+        </T>
       </View>
       <T style={[styles.caption, { marginBottom: 12 }]}>
         Table CSV follows the selected period and team. Monthly detail CSV lists individual position
         and expense charges for that team across the forecast horizon.
       </T>
+      {rows.some((row) => !row.coverage.fullPeriod) && (
+        <Banner>
+          The forecast covers only part of a calendar {period === 'year' ? 'year' : 'quarter'}.
+          Totals include only the months shown. Pricing status applies to those months.
+        </Banner>
+      )}
       <View style={[styles.card, { padding: 0, overflow: 'hidden', marginBottom: 28 }]}>
         <DataTable
-          minWidth={view === 'summary' ? 950 : 1750}
+          fitColumns
+          minWidth={view === 'summary' ? 950 : 1850}
           columns={
             view === 'summary'
               ? [
-                  { label: 'Period' },
+                  { label: 'Period', width: period === 'month' ? 110 : 162 },
                   { label: 'Headcount' },
                   { label: 'FTE' },
                   { label: 'Expense USD', flex: 1.3 },
                   { label: 'Cumulative USD', flex: 1.3 },
-                  { label: 'Period status', width: 150 },
+                  { label: 'Pricing', width: 150 },
                 ]
               : [
-                  { label: 'Period', width: 110 },
+                  { label: 'Period', width: period === 'month' ? 110 : 162 },
                   ...COST_CATEGORIES.map((c) => ({ label: c, width: 135 })),
                   { label: 'Total', width: 145 },
-                  { label: 'Period status', width: 150 },
+                  { label: 'Pricing', width: 150 },
                 ]
           }
           rows={rows.map((r) =>
             view === 'summary'
               ? [
-                  r.label,
+                  periodLabel(r),
                   r.headcount,
                   r.fte.toLocaleString('en-US', { maximumFractionDigits: 4 }),
                   financialMoney(r.total),
@@ -231,8 +251,14 @@ function ScenarioFinancial() {
                   </Chip>,
                 ]
               : [
-                  r.label,
-                  ...COST_CATEGORIES.map((c) => financialMoney(r.categories[c] ?? 0)),
+                  periodLabel(r),
+                  ...COST_CATEGORIES.map((c) => {
+                    const amount = categoryAmount(r, c);
+                    if (amount === null) return 'Unpriced';
+                    return (
+                      financialMoney(amount) + (r.coverage.missing.includes(c) ? ' · partial' : '')
+                    );
+                  }),
                   financialMoney(r.total),
                   <Chip tone={r.complete ? 'green' : 'amber'}>
                     {r.complete ? 'Complete' : 'Known costs only'}

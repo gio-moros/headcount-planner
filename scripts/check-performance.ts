@@ -83,7 +83,22 @@ for (const [name, spec] of Object.entries(cases)) {
               const fte = forecast.capacity
                 .filter((cap) => cap.month === closing.month)
                 .reduce((total, cap) => total + cap.fte, 0);
-              return { ...row, fte };
+              // The historical contract predates coverage fields. Verify them independently
+              // against these fully priced, complete calendar quarters before projection.
+              const { coverage, ...original } = row;
+              if (
+                coverage.from !== forecast.monthlyCosts[index * 3]!.month ||
+                coverage.through !== closing.month ||
+                coverage.months !== 3 ||
+                coverage.expectedMonths !== 3 ||
+                !coverage.fullPeriod ||
+                coverage.missing.length
+              ) {
+                failures.push(
+                  `${size}/${row.label}: incorrect quarterly coverage or missing prices`,
+                );
+              }
+              return { ...original, fte };
             }),
           );
         }

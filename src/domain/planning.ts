@@ -386,12 +386,15 @@ export function applyWhatIf(s: ScenarioInputs, change: WhatIfChange) {
   assertInputs(next);
   return next;
 }
-export function planningExportRows(s: ScenarioInputs, f: Forecast) {
+export function planningExportRows(s: ScenarioInputs, f: Forecast, lines = attributeCosts(s, f)) {
+  const names = new Map(s.projects.map((p) => [p.id, p.name]));
+  const teams = new Map(s.teams.map((t) => [t.id, teamLabel(t)]));
+  const classifications = new Map(s.projects.map((p) => [p.id, projectClassification(s, p)]));
   const labels = (id: string | null) => {
-    const p = s.projects.find((p) => p.id === id);
+    const classification = id ? classifications.get(id) : undefined;
     return {
-      'Business unit': p ? projectClassification(s, p).businessUnit : '',
-      'Primary theme': p ? projectClassification(s, p).theme : '',
+      'Business unit': classification?.businessUnit ?? '',
+      'Primary theme': classification?.theme ?? '',
     };
   };
   return {
@@ -411,10 +414,10 @@ export function planningExportRows(s: ScenarioInputs, f: Forecast) {
       Detail: b.detail,
       Action: b.action,
     })),
-    attribution: attributeCosts(s, f).map((l) => ({
+    attribution: lines.map((l) => ({
       Month: l.month,
-      Project: s.projects.find((p) => p.id === l.projectId)?.name ?? '',
-      Team: l.teamId ? teamLabel(s.teams.find((t) => t.id === l.teamId)!) : 'Shared',
+      Project: l.projectId ? names.get(l.projectId)! : '',
+      Team: l.teamId ? teams.get(l.teamId)! : 'Shared',
       Bucket: l.bucket,
       'Known USD': l.usd,
       Complete: l.complete,
