@@ -170,3 +170,48 @@ describe('efficiency screen controls', () => {
     expect(screen.queryByRole('columnheader', { name: /Known horizon expense/i })).toBeNull();
   });
 });
+
+it('shows the cents in the reconciliation and the team analysis CSV', () => {
+  const s = mocks.planner.scenario.inputs;
+  s.assumptions.horizonMonths = 1;
+  s.positions[0].annualSalary = 120000.12;
+  mocks.planner.forecast = calculateForecast(s);
+  render(React.createElement(Efficiency));
+  const row = screen.getByText('Total selected expense').closest('[role="row"]') as HTMLElement;
+  expect(within(row).getByText('$20,000.01')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Export team analysis' }));
+  expect(mocks.download.mock.calls[0]![0]).toContain('10000.01');
+});
+
+it('marks missing project cost in the what-if result independently from fully priced projects', async () => {
+  const s = mocks.planner.scenario.inputs;
+  s.projects = ['Launch', 'Billing'].map((name, i) => ({
+    id: String(i),
+    name,
+    description: '',
+    startDate: '2027-01-01',
+    deadline: '2027-03-31',
+    priority: 1,
+    archived: false,
+  }));
+  s.expenses = s.projects.map((p: { id: string }, i: number) => ({
+    id: p.id,
+    name: 'Fee',
+    teamId: null,
+    projectId: p.id,
+    category: 'Software',
+    cadence: 'once',
+    currency: i ? 'USD' : 'CAD',
+    amount: 33.75,
+    startDate: '2027-01-01',
+    endDate: null,
+  }));
+  mocks.planner.forecast = calculateForecast(s);
+  render(React.createElement(WhatIf));
+  fireEvent.click(screen.getByRole('button', { name: 'Configure what-if' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Calculate preview' }));
+  expect(await screen.findByRole('row', { name: /Launch.*Unpriced/ })).toBeTruthy();
+  expect(screen.getByRole('row', { name: /Billing.*\$33\.75/ }).textContent).not.toContain(
+    'partial',
+  );
+});

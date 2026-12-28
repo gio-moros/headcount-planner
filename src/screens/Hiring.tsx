@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View } from 'react-native';
 import { ArrowRight, Check, Plus, UserPlus } from 'lucide-react-native';
+import { PositionCompensation } from '../ui/PositionCompensation';
 import { usePlanner } from '../data/PlannerContext';
 import { sortedTeams, teamLabel } from '../domain/teams';
 import { newPosition } from '../domain/sample';
@@ -172,10 +173,11 @@ export default function Hiring() {
       <View style={[styles.card, { padding: 0, overflow: 'hidden', marginBottom: 28 }]}>
         {proposals.length ? (
           <DataTable
+            minWidth={900}
             columns={[
               { label: 'Role', flex: 1.5 },
               { label: 'Team' },
-              { label: 'Base compensation', flex: 1.3 },
+              { label: 'Compensation', flex: 1.3 },
               { label: 'Start date' },
               { label: 'Actions', width: 225 },
             ]}
@@ -183,13 +185,11 @@ export default function Hiring() {
               <View>
                 <T style={{ fontFamily: 'DMSans_600SemiBold' }}>{p.role}</T>
                 <T style={styles.caption}>
-                  {p.level || 'Level not set'} · {number(p.fte)} FTE
+                  {p.level || 'Level not set'} · {p.fte} FTE
                 </T>
               </View>,
               s.teams.find((t) => t.id === p.teamId)?.name ?? '',
-              p.annualSalary === null
-                ? 'Compensation needed'
-                : `${p.annualSalary.toLocaleString()} ${p.currency}/year`,
+              <PositionCompensation position={p} />,
               p.startDate,
               <View style={[styles.row, { gap: 3 }]}>
                 <Button
@@ -253,10 +253,13 @@ export default function Hiring() {
       <View style={[styles.card, { padding: 0, overflow: 'hidden' }]}>
         {planned.length ? (
           <DataTable
+            minWidth={900}
             columns={[
               { label: 'Position', flex: 1.5 },
               { label: 'Team' },
               { label: 'Start date' },
+              { label: 'FTE', width: 66 },
+              { label: 'Compensation', flex: 1.3 },
               { label: 'Ramp-up' },
               { label: '', width: 80 },
             ]}
@@ -264,6 +267,8 @@ export default function Hiring() {
               p.name || p.role,
               s.teams.find((t) => t.id === p.teamId)?.name ?? '',
               p.startDate,
+              `${p.fte} FTE`,
+              <PositionCompensation position={p} />,
               `${p.rampDays} days`,
               <Button
                 small

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 import {
   categoryAmount,
   financialPeriodFields,
@@ -19,7 +19,8 @@ import {
   exportWorkbook,
   scenarioExportContext,
 } from '../domain/transfers';
-import { financialMoney, styles } from '../ui/theme';
+import { FinancialTable } from '../ui/FinancialTable';
+import { financialMoney, formatFte, styles } from '../ui/theme';
 import {
   Banner,
   Button,
@@ -50,6 +51,13 @@ function ScenarioFinancial() {
     f = forecast;
   const team =
     selectedTeam === 'shared' || s.teams.some((t) => t.id === selectedTeam) ? selectedTeam : 'all';
+  const scope =
+    team === 'all'
+      ? 'All teams'
+      : team === 'shared'
+        ? 'Shared costs'
+        : teamLabel(s.teams.find((t) => t.id === team)!);
+  const frequency = period === 'month' ? 'Monthly' : period === 'quarter' ? 'Quarterly' : 'Annual';
   const rows = withCumulativeStatus(financialPeriods(f, period, team));
   const periodLabel = (row: FinancialPeriod) => {
     const { from, through, months, expectedMonths, fullPeriod } = row.coverage;
@@ -209,6 +217,11 @@ function ScenarioFinancial() {
         Table CSV follows the selected period and team. Monthly detail CSV lists individual position
         and expense charges for that team across the forecast horizon.
       </T>
+      {Platform.OS === 'web' && view === 'categories' && (
+        <T style={[styles.caption, { marginBottom: 12 }]}>
+          Focus the table and use ← or → to scroll. Home and End jump to the first and last columns.
+        </T>
+      )}
       {rows.some((row) => !row.coverage.fullPeriod) && (
         <Banner>
           The forecast covers only part of a calendar {period === 'year' ? 'year' : 'quarter'}.
@@ -216,8 +229,9 @@ function ScenarioFinancial() {
         </Banner>
       )}
       <View style={[styles.card, { padding: 0, overflow: 'hidden', marginBottom: 28 }]}>
-        <DataTable
-          fitColumns
+        <FinancialTable
+          key={JSON.stringify([period, team, view])}
+          label={`${frequency} ${view === 'summary' ? 'summary' : 'cost categories'} · ${scope} · USD`}
           minWidth={view === 'summary' ? 950 : 1850}
           columns={
             view === 'summary'
@@ -241,7 +255,7 @@ function ScenarioFinancial() {
               ? [
                   periodLabel(r),
                   r.headcount,
-                  r.fte.toLocaleString('en-US', { maximumFractionDigits: 4 }),
+                  formatFte(r.fte),
                   financialMoney(r.total),
                   r.cumulativeComplete
                     ? financialMoney(r.cumulative)
@@ -267,8 +281,13 @@ function ScenarioFinancial() {
           )}
         />
       </View>
-      <View style={[styles.row, { justifyContent: 'space-between', marginBottom: 16 }]}>
-        <View>
+      <View
+        style={[
+          styles.row,
+          { justifyContent: 'space-between', marginBottom: 16, flexWrap: 'wrap' },
+        ]}
+      >
+        <View style={{ flex: 1, minWidth: 230 }}>
           <T style={styles.sectionTitle}>Additional expenses</T>
           <T style={[styles.caption, { marginTop: 5 }]}>
             Monthly expenses are prorated. One-time expenses are charged on their start date.
@@ -281,6 +300,8 @@ function ScenarioFinancial() {
       <View style={[styles.card, { padding: 0, overflow: 'hidden' }]}>
         {s.expenses.length ? (
           <DataTable
+            label="Additional expenses"
+            minWidth={850}
             columns={[
               { label: 'Expense', flex: 1.4 },
               { label: 'Team' },

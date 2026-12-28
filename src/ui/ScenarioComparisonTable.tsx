@@ -2,10 +2,8 @@ import React, { useState } from 'react';
 import { View } from 'react-native';
 import { monthlyComparison, type compareScenarios } from '../domain/comparison';
 import { Button, DataTable, T } from './primitives';
-import { financialMoney, number, styles } from './theme';
+import { financialMoney, formatFte, number, styles } from './theme';
 
-const fteFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 4 });
-export const formatFte = (value: number) => fteFormat.format(value);
 const delta = (amount: number | null) => (amount === null ? '—' : financialMoney(amount));
 
 type Props = {

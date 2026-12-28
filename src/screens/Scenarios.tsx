@@ -7,7 +7,7 @@ import { scenarioTask } from '../data/forecastTask';
 import { useForecastBatch } from '../data/useForecastBatch';
 import { ForecastProgress } from '../ui/ForecastProgress';
 import { compareScenarios } from '../domain/comparison';
-import { ScenarioComparisonTable, formatFte } from '../ui/ScenarioComparisonTable';
+import { ScenarioComparisonTable } from '../ui/ScenarioComparisonTable';
 import {
   comparisonDeliveryRows,
   comparisonMonthlyRows,
@@ -16,7 +16,7 @@ import {
   download,
   exportWorkbook,
 } from '../domain/transfers';
-import { colors, financialMoney, styles } from '../ui/theme';
+import { colors, financialMoney, formatFte, styles } from '../ui/theme';
 import {
   Banner,
   Button,

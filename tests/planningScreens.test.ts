@@ -288,3 +288,17 @@ it('reduces available capacity through an override and leave, then restores it w
   expect(capacity()).toBeCloseTo(4.2);
   expect(current.forecast!.monthlyCosts.at(-1)!.cumulative).toBe(63000);
 });
+
+it('shows the same quarter-time position in the roadmap, the month drill-down and the export', async () => {
+  await mount(Roadmap);
+  await act(async () =>
+    current.update((d) => {
+      d.positions[0]!.fte = 0.25;
+    }),
+  );
+  fill('Roadmap team', 'platform');
+  click('Show monthly projection table');
+  expect(screen.getByText('1 / 0.25')).toBeTruthy();
+  expect(screen.getAllByRole('cell', { name: '0.25' }).length).toBeGreaterThanOrEqual(3);
+  expect(csv('Export projections CSV').every((r) => r.FTE === '0.25')).toBe(true);
+});

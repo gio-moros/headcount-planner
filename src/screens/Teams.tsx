@@ -2,9 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
 import { CalendarClock, Plus } from 'lucide-react-native';
+import { PositionCompensation } from '../ui/PositionCompensation';
 import { usePlanner } from '../data/PlannerContext';
 import { teamForm, positionForm, changeForm } from '../ui/forms';
-import { colors, number, styles } from '../ui/theme';
+import { colors, formatFte, number, styles } from '../ui/theme';
 import {
   Button,
   Chip,
@@ -135,7 +136,7 @@ export default function Teams() {
               { label: 'Position', flex: 1.6 },
               { label: 'Team', flex: 1.2 },
               { label: 'Status', width: 95 },
-              { label: 'FTE', width: 48 },
+              { label: 'FTE', width: 60 },
               { label: 'Compensation', flex: 1.2 },
               { label: 'Dates', flex: 1.2 },
               { label: 'Actions', width: 154 },
@@ -156,21 +157,8 @@ export default function Teams() {
               >
                 {p.status}
               </Chip>,
-              number(p.fte),
-              <View>
-                <T style={{ fontSize: 12 }}>
-                  {p.kind === 'employee'
-                    ? p.annualSalary === null
-                      ? 'Not entered'
-                      : `${p.annualSalary.toLocaleString()} ${p.currency}`
-                    : p.contractorMode === 'hourly'
-                      ? `${p.hourlyRate ?? '—'} ${p.currency}/hr`
-                      : `${p.monthlyFee ?? '—'} ${p.currency}/mo`}
-                </T>
-                <T style={styles.caption}>
-                  {p.kind === 'employee' ? 'Annual full-time base' : 'Committed contract'}
-                </T>
-              </View>,
+              p.fte,
+              <PositionCompensation position={p} />,
               <View>
                 <T style={{ fontSize: 12 }}>{p.startDate}</T>
                 <T style={styles.caption}>{p.endDate ? `Until ${p.endDate}` : 'Ongoing'}</T>
@@ -292,7 +280,7 @@ export default function Teams() {
               c.month,
               teamName(c.teamId),
               c.headcount,
-              number(c.fte),
+              formatFte(c.fte),
               number(c.personWeeks),
               number(c.usedPersonWeeks),
             ])}

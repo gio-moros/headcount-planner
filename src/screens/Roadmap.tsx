@@ -22,7 +22,7 @@ import { Select } from '../ui/Select';
 import { RoadmapChart } from '../ui/RoadmapChart';
 import { ProjectionChart } from '../ui/ProjectionChart';
 import { CapacityHeatmap } from '../ui/CapacityHeatmap';
-import { colors, financialMoney, money, monthLabel, number, styles } from '../ui/theme';
+import { colors, financialMoney, money, monthLabel, formatFte, number, styles } from '../ui/theme';
 
 export default function Roadmap() {
   const { scenario, forecast } = usePlanner();
@@ -539,7 +539,7 @@ export default function Roadmap() {
           <T style={styles.sectionTitle}>{monthLabel(inspected.month)} at a glance</T>
           <View style={styles.wrap}>
             {[
-              ['Headcount / FTE', `${inspected.headcount} / ${number(inspected.fte)}`],
+              ['Headcount / FTE', `${inspected.headcount} / ${formatFte(inspected.fte)}`],
               [
                 'Scheduled / available',
                 `${number(inspected.scheduled)} / ${number(inspected.available)} person-wks`,
@@ -603,7 +603,7 @@ export default function Roadmap() {
               rows={projection.map((row) => [
                 row.month,
                 row.headcount,
-                number(row.fte),
+                formatFte(row.fte),
                 number(row.available),
                 number(row.scheduled),
                 number(row.unscheduled),

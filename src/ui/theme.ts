@@ -88,15 +88,18 @@ const usdFormat = new Intl.NumberFormat('en-US', {
   maximumFractionDigits: 2,
 });
 export const financialMoney = (amount: number) => usdFormat.format(amount);
+const compactUsd = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+  notation: 'compact',
+  maximumFractionDigits: 1,
+});
 export const money = (amount: number, compact = false) =>
-  new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    maximumFractionDigits: 0,
-    ...(compact ? { notation: 'compact' as const, maximumFractionDigits: 1 } : {}),
-  }).format(amount);
-export const number = (n: number) =>
-  new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 }).format(n);
+  compact ? compactUsd.format(amount) : financialMoney(amount);
+const fteFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 4 });
+export const formatFte = (value: number) => fteFormat.format(value);
+const roundedNumber = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 });
+export const number = (n: number) => roundedNumber.format(n);
 export const monthLabel = (month: string, short = false) =>
   new Date(`${month}-15T12:00:00Z`).toLocaleDateString('en-US', {
     month: 'short',

@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import type { Forecast, Team } from '../domain/types';
 import { sortedTeams, teamLabel } from '../domain/teams';
 import { Button, T } from './primitives';
-import { colors, monthLabel, number, styles } from './theme';
+import { colors, monthLabel, formatFte, number, styles } from './theme';
 
 export function CapacityHeatmap({
   teams,
@@ -142,7 +142,7 @@ export function CapacityHeatmap({
             </T>
             <T style={styles.caption}>
               {number(selected.usedPersonWeeks)} of {number(selected.personWeeks)} person-weeks
-              scheduled · {selected.headcount} seats · {number(selected.fte)} FTE
+              scheduled · {selected.headcount} seats · {formatFte(selected.fte)} FTE
             </T>
           </View>
           <Button

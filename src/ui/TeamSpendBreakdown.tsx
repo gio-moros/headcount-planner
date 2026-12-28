@@ -1,13 +1,27 @@
 import React, { useState } from 'react';
+import Decimal from 'decimal.js';
 import { ScrollView, View } from 'react-native';
 import { summarizeTeamSpend, type TeamSpend } from '../domain/teams';
 import { Button, T } from './primitives';
 import { colors, money, number, styles } from './theme';
 
-export function TeamSpendBreakdown({ teams, shared }: { teams: TeamSpend[]; shared: number }) {
+function amount(value: number, incomplete?: boolean) {
+  if (!incomplete) return money(value);
+  return value ? money(value) + ' · partial' : 'Unpriced';
+}
+export function TeamSpendBreakdown({
+  teams,
+  shared,
+  sharedIncomplete = false,
+}: {
+  teams: TeamSpend[];
+  shared: number;
+  sharedIncomplete?: boolean;
+}) {
   const [expanded, setExpanded] = useState(false);
   const summary = summarizeTeamSpend(teams);
-  const total = summary.total + shared;
+  const total = new Decimal(summary.total).add(shared).toNumber();
+  const incomplete = sharedIncomplete || summary.ordered.some((t) => t.incomplete);
   const rows = [
     ...(expanded ? summary.ordered : summary.leading).map((t) => ({ ...t, id: `team:${t.id}` })),
     ...(!expanded && summary.remainingCount
@@ -16,14 +30,17 @@ export function TeamSpendBreakdown({ teams, shared }: { teams: TeamSpend[]; shar
             id: 'aggregate',
             name: `${summary.remainingCount} other teams`,
             value: summary.remainingTotal,
+            incomplete: summary.ordered.slice(summary.leading.length).some((t) => t.incomplete),
           },
         ]
       : []),
-    ...(shared ? [{ id: 'shared', name: 'Shared costs', value: shared }] : []),
+    ...(shared || sharedIncomplete
+      ? [{ id: 'shared', name: 'Shared costs', value: shared, incomplete: sharedIncomplete }]
+      : []),
   ];
   return (
     <View style={{ gap: 16, marginTop: 18 }}>
-      <T style={{ fontFamily: 'Manrope_700Bold', fontSize: 26 }}>{money(total, true)}</T>
+      <T style={{ fontFamily: 'Manrope_700Bold', fontSize: 26 }}>{amount(total, incomplete)}</T>
       <ScrollView style={{ maxHeight: 400 }} contentContainerStyle={{ gap: 16, paddingRight: 6 }}>
         {rows.map((row) => (
           <View key={row.id} style={{ gap: 7 }}>
@@ -35,8 +52,12 @@ export function TeamSpendBreakdown({ teams, shared }: { teams: TeamSpend[]; shar
             >
               <T style={{ fontSize: 12, flex: 1 }}>{row.name}</T>
               <View style={{ alignItems: 'flex-end' }}>
-                <T style={{ fontFamily: 'DMSans_600SemiBold', fontSize: 12 }}>{money(row.value)}</T>
-                <T style={styles.caption}>{number(total ? (row.value / total) * 100 : 0)}%</T>
+                <T style={{ fontFamily: 'DMSans_600SemiBold', fontSize: 12 }}>
+                  {amount(row.value, row.incomplete)}
+                </T>
+                {row.value > 0 && (
+                  <T style={styles.caption}>{number((row.value / total) * 100)}%</T>
+                )}
               </View>
             </View>
             <View
@@ -62,7 +83,9 @@ export function TeamSpendBreakdown({ teams, shared }: { teams: TeamSpend[]; shar
         </Button>
       )}
       <T style={styles.caption}>
-        Known costs only · Percentages show share of total forecast spend.
+        {incomplete
+          ? 'Percentages show share of known spend. Unpriced items are excluded.'
+          : 'Percentages show share of total forecast spend.'}
       </T>
     </View>
   );
