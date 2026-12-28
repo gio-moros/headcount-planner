@@ -211,18 +211,15 @@ it('connects sign-in, workspace creation, financial edits, snapshots, viewer inv
   await act(async () => completeEmailSignIn(users[0]!.email));
   await fill('Workspace name', 'Shared workflow fixture');
   fireEvent.click(screen.getByRole('button', { name: 'Create workspace' }));
+  await fill('Forecast start date', '2027-01-01');
+  await fill('Forecast horizon (months)', '3');
+  fireEvent.click(screen.getByRole('checkbox'));
+  await save('Confirm and create workspace');
   await screen.findByRole('heading', { name: 'Build the team for what’s next.' });
   expect(current.mode).toBe('cloud');
   const workspaceId = current.workspace!.id;
   const baselineId = current.scenario!.id;
-  expect(current.scenario!.inputs.assumptions.confirmed).toBe(false);
-
-  fireEvent.click(screen.getByRole('button', { name: 'Go to Settings' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Review and edit assumptions' }));
-  await fill('Forecast start date', '2027-01-01');
-  await fill('Forecast horizon (months)', '3');
-  fireEvent.click(screen.getByRole('checkbox'));
-  await save();
+  expect(current.scenario!.inputs.assumptions.confirmed).toBe(true);
   fireEvent.click(screen.getByRole('button', { name: 'Go to Teams' }));
   fireEvent.click(screen.getByRole('button', { name: 'New team' }));
   await fill('Team name', 'API');

@@ -6,7 +6,7 @@ The [system audit](system-audit.md) is the current findings and pending-work rec
 
 ## Current engineering evidence
 
-- 377 unit/component/PGlite tests, with domain coverage of 98.54% statements, 93.09% branches, 100% functions and 100% lines. These percentages cover domain modules, not the entire application.
+- 403 unit/component/PGlite tests, with domain coverage of 98.55% statements, 93.14% branches, 100% functions and 100% lines. These percentages cover domain modules, not the entire application.
 - 56 real local Supabase tests across Auth, PostgREST, database policies/RPCs, CloudRepository and connected workflows. Tests cover owner/editor/viewer/outsider isolation, invitations, last-owner protection, null/stale/concurrent revisions, immutable snapshots, independent alternatives, invalid inputs and revoked sessions.
 - A 36-team backend case round-trips 540 KB of scenario inputs and accepts exactly one of two simultaneous same-revision saves. Small-sample read/write measurements are retained separately from correctness assertions.
 - Sixteen forecast contracts across four supported engines and eight financial/efficiency report contracts preserve pre-optimization results. Measured 100-team calculation time improved from about 25 seconds to about 4 seconds locally. See the audit for hardware, workload and limitations.
@@ -15,7 +15,7 @@ The [system audit](system-audit.md) is the current findings and pending-work rec
 
 CI runs quality checks, domain coverage, eight demo browser journeys, shared-backend/recovery checks, performance contracts and Docker verification. Required **Release checks** succeeds only if all six jobs pass. **CodeQL** and **Dependency review** are also required on the protected main branch; direct/force pushes are blocked. Secret scanning, push protection and private vulnerability reporting are enabled. Review open repository alerts separately. The updated lockfile passes a full npm audit.
 
-The [pre-audit main verification run](https://github.com/gio-moros/headcount-planner/actions/runs/46324290963) passed six demo journeys, one shared journey, backend tests and recovery; its [security run](https://github.com/gio-moros/headcount-planner/actions/runs/46324290930) also passed. The audit adds cross-team allocation and large-portfolio demo journeys, a synthetic production export check and Docker/performance gates. Inspect [the audit PR checks](https://github.com/gio-moros/headcount-planner/pull/12) for execution on the changed code. An old green run does not validate a new commit.
+Main at `0dde0aa` passed [full verification](https://github.com/gio-moros/headcount-planner/actions/runs/52363449447) and [security checks](https://github.com/gio-moros/headcount-planner/actions/runs/52363449549) after [PR 12](https://github.com/gio-moros/headcount-planner/pull/12). For a newer revision, inspect the [current checks](https://github.com/gio-moros/headcount-planner/actions/workflows/verify.yml) on that exact commit.
 
 ## Financial model contract
 
@@ -24,6 +24,8 @@ Salary, bonus and employer contributions accrue over service dates using full-ti
 Money uses Decimal arithmetic. Cost lines round to cents before aggregation, and known expense reconciles across month/quarter/year, category, team and project attribution. Headcount and FTE are closing balances, not sums of monthly headcounts. Shared and unused-capacity expenses remain visible without duplication. Scenario-specific monthly USD rates are planning assumptions, not live FX or statutory accounting calculations. Missing compensation or FX marks totals incomplete while retaining known expense.
 
 Engine `2.0.1` corrected partial-month unknown-to-known compensation accrual. Engine `2.1.0` added effective changes to bonuses, employer costs, benefits and contractor billing terms. Historical snapshots pin their original engine interpretation, including earlier behavior; editable alternatives use the current model. Unsupported versions fail explicitly. Copies, comparisons and CSV/XLSX exports identify the engine, and what-if recalculates both alternatives on one version. Current engine `2.1.1` rounds monthly USD lines after conversion and searches directly in tenths of an FTE. Project budget balances and running totals disclose incomplete costs.
+
+New workspaces and blank plans require an explicit review during setup. Comparison exports distinguish raw known expense differences from comparable differences. The latter require matching versions, complete pricing in shared months and confirmed assumptions on both sides. Review is independent of final finance approval.
 
 The reference cases remain: twenty person-weeks with two positions at 50% availability requires twenty working weeks; $120,000 annual salary plus 20% employer costs is $12,000 per fully active month. See [financial model](financial-model.md) for detailed formulas, scope and rounding.
 

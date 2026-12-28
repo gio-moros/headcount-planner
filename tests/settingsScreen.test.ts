@@ -231,3 +231,22 @@ it('shows a failed administrative load and retries it without leaving a stale pa
   await screen.findByText('recovered@example.test');
   expect(screen.queryByText('Connection interrupted')).toBeNull();
 });
+
+it('lets editors withdraw confirmation without clearing monthly rates or role defaults', async () => {
+  const { inputs } = mocks.planner.scenario;
+  const fx = { '2027-01': { CAD: 0.72 } };
+  const roleDefaults = [
+    { id: 'engineer', name: 'Engineer', level: 'L3', currency: 'CAD', annualSalary: null },
+  ];
+  Object.assign(inputs.assumptions, { confirmed: true, fx, roleDefaults });
+  render(React.createElement(Settings));
+  fireEvent.click(screen.getByRole('button', { name: 'Review and edit assumptions' }));
+  fireEvent.click(await screen.findByRole('checkbox'));
+  fireEvent.change(screen.getByLabelText('Forecast horizon (months)'), { target: { value: '12' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  const next = structuredClone(inputs);
+  mocks.planner.update.mock.calls[0][0](next);
+  expect(next.assumptions).toMatchObject({ confirmed: false, horizonMonths: 12, fx, roleDefaults });
+  expect(inputs.assumptions.confirmed).toBe(true);
+});

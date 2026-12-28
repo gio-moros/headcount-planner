@@ -11,7 +11,7 @@ import {
   download,
   exportWorkbook,
 } from '../domain/transfers';
-import { colors, money, number, styles } from '../ui/theme';
+import { colors, financialMoney, money, number, styles } from '../ui/theme';
 import {
   Banner,
   Button,
@@ -22,6 +22,7 @@ import {
   T,
   type FormConfig,
 } from '../ui/primitives';
+import { planningAssumptionsForm } from '../ui/assumptionsForm';
 import { Select } from '../ui/Select';
 export default function Scenarios() {
   const {
@@ -73,17 +74,7 @@ export default function Scenarios() {
               variant="secondary"
               icon={Plus}
               disabled={!canCreate}
-              onPress={() =>
-                setForm({
-                  title: 'Create a blank plan',
-                  subtitle:
-                    'Start with empty teams, projects, and costs. No sample compensation or exchange rates are included.',
-                  initial: { name: 'New plan' },
-                  fields: [{ key: 'name', label: 'Scenario name', required: true }],
-                  submitLabel: 'Create blank plan',
-                  save: async (v) => create(v.name),
-                })
-              }
+              onPress={() => setForm(planningAssumptionsForm({ mode: 'plan', save: create }))}
             >
               Blank plan
             </Button>
@@ -128,6 +119,7 @@ export default function Scenarios() {
             </T>
             <T style={styles.caption}>
               {s.inputs.assumptions.horizonMonths} months · {s.inputs.assumptions.startDate} · USD
+              {!s.inputs.assumptions.confirmed ? ' · draft assumptions' : ''}
               {f.monthlyCosts.some((m) => !m.complete) ? ' · incomplete' : ''}
             </T>
             <View style={[styles.row, { justifyContent: 'space-between' }]}>
@@ -151,7 +143,7 @@ export default function Scenarios() {
           <T style={styles.sectionTitle}>Scenario comparison</T>
           <T style={[styles.caption, { marginTop: 6 }]}>
             {commonMonths.length
-              ? `Comparable spend: ${commonMonths[0]} to ${commonMonths[commonMonths.length - 1]} · ${commonMonths.length} shared months`
+              ? `Shared-period spend: ${commonMonths[0]} to ${commonMonths[commonMonths.length - 1]} · ${commonMonths.length} shared months`
               : 'No overlapping forecast months. Adjust the horizons to compare spend.'}
           </T>
         </View>
@@ -236,36 +228,38 @@ export default function Scenarios() {
       )}
       <View style={[styles.card, { padding: 0, overflow: 'hidden' }]}>
         <DataTable
-          minWidth={1000}
+          minWidth={1210}
           columns={[
             { label: 'Scenario', flex: 1.8 },
-            { label: 'Shared-period spend' },
-            { label: 'Δ vs active plan' },
+            { label: 'Known shared spend', flex: 1.25 },
+            { label: 'Δ vs active plan', flex: 1.25 },
+            { label: 'Comparison status', flex: 1.4 },
             { label: 'End headcount' },
+            { label: 'End FTE' },
             { label: 'Projects at risk' },
             { label: 'Capacity gap' },
-            { label: 'Cost completeness' },
+            { label: 'Whole hires' },
           ]}
           rows={comparison.rows.map((row) => [
             row.scenario.name,
-            row.knownCost === null ? 'No overlap' : money(row.knownCost),
-            row.knownCostDelta === null ? '—' : money(row.knownCostDelta),
+            row.knownCost === null
+              ? 'No overlap'
+              : financialMoney(row.knownCost) + (row.complete ? '' : ' · partial'),
+            row.comparableDelta === null ? '—' : financialMoney(row.comparableDelta),
+            row.comparisonStatus,
             row.endHeadcount,
+            number(row.endFte),
             row.projectsAtRisk,
             `${number(row.additionalFte)} FTE${row.infeasibleTeams ? ' + infeasible dates' : ''}`,
-            row.deltaComplete === null
-              ? 'No overlap'
-              : row.deltaComplete
-                ? 'Both plans complete'
-                : 'Known costs only',
+            `${row.roundedHires}${row.infeasibleTeams ? ' + unresolved' : ''}`,
           ])}
         />
       </View>
       <T style={[styles.caption, { marginTop: 14 }]}>
-        Headcount, delivery, and gaps use each scenario’s own horizon. Spend compares the common
-        period. Incomplete forecasts show known costs only. CSV exports include scenario IDs,
-        versions and assumptions; choose delivery for individual project/team dates. The Excel
-        workbook includes both comparisons and monthly detail.
+        Spend differences require shared months with complete costs, confirmed assumptions and the
+        same calculation version. Exports also include the difference in known costs for
+        reconciliation. Headcount, FTE, delivery and hiring gaps use each plan’s own horizon. Whole
+        hires are rounded up per team and exclude unresolved dates.
       </T>
       <View style={[styles.card, { padding: 0, marginTop: 24, overflow: 'hidden' }]}>
         <T style={[styles.sectionTitle, { padding: 22 }]}>Delivery comparison</T>

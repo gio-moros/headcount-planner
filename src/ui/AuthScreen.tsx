@@ -6,7 +6,8 @@ import { supabase } from '../data/supabase';
 import { useSignOut } from '../data/useSignOut';
 import { emptyInputs } from '../domain/sample';
 import { colors, styles } from './theme';
-import { Banner, Button, T } from './primitives';
+import { planningAssumptionsForm } from './assumptionsForm';
+import { Banner, Button, FormDialog, T, type FormConfig } from './primitives';
 export function AuthScreen() {
   const { setDemo, error: sessionError, clearError, retryAuth } = usePlanner();
   const [email, setEmail] = useState('');
@@ -98,6 +99,7 @@ export function WorkspaceSetup() {
 function AccountWorkspaceSetup() {
   const { reload, setDemo, session, mode } = usePlanner();
   const { signOut, signingOut, signOutError } = useSignOut(`${mode}:${session?.user.id ?? ''}`);
+  const [form, setForm] = useState<FormConfig | null>(null);
   const [name, setName] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState<'create' | 'accept' | null>(null);
@@ -151,7 +153,7 @@ function AccountWorkspaceSetup() {
         <T style={styles.title}>Your planning workspace.</T>
         <T style={styles.subtitle}>
           Create a workspace for your organization, or accept an invitation. New workspaces start
-          with an empty baseline and unconfirmed assumptions.
+          with an empty baseline. All workspace members can see compensation.
         </T>
         {!!error && <Banner error>{error}</Banner>}
         {!!signOutError && <Banner error>{signOutError}</Banner>}
@@ -205,22 +207,27 @@ function AccountWorkspaceSetup() {
         </View>
         <Button
           disabled={busy !== null || signingOut || !name.trim()}
-          onPress={async () => {
-            setBusy('create');
-            setError('');
-            try {
-              const r = await supabase!.rpc('create_workspace', {
-                workspace_name: name,
-                initial_inputs: emptyInputs(),
-              });
-              if (r.error) throw r.error;
-              if (live.current) await reload();
-            } catch (e) {
-              if (live.current) setError((e as Error).message);
-            } finally {
-              if (live.current) setBusy(null);
-            }
-          }}
+          onPress={() =>
+            setForm(
+              planningAssumptionsForm({
+                mode: 'workspace',
+                save: async (assumptions) => {
+                  setBusy('create');
+                  setError('');
+                  try {
+                    const r = await supabase!.rpc('create_workspace', {
+                      workspace_name: name.trim(),
+                      initial_inputs: { ...emptyInputs(), assumptions },
+                    });
+                    if (r.error) throw r.error;
+                    if (live.current) await reload();
+                  } finally {
+                    if (live.current) setBusy(null);
+                  }
+                },
+              }),
+            )
+          }
         >
           {busy === 'create' ? 'Creating…' : 'Create workspace'}
         </Button>
@@ -235,6 +242,7 @@ function AccountWorkspaceSetup() {
           {signingOut ? 'Signing out…' : 'Sign out'}
         </Button>
       </View>
+      <FormDialog config={form} onClose={() => setForm(null)} />
     </ScrollView>
   );
 }

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
 import Decimal from 'decimal.js';
+import { AssumptionsNotice } from '../ui/AssumptionsNotice';
 import { usePlanner } from '../data/PlannerContext';
 import {
   attributeCosts,
@@ -21,7 +22,7 @@ import { csvString, download } from '../domain/transfers';
 import { projectForm, teamForm } from '../ui/forms';
 import { Banner, Button, Chip, DataTable, FormDialog, T, type FormConfig } from '../ui/primitives';
 import { Select } from '../ui/Select';
-import { money, number, styles } from '../ui/theme';
+import { financialMoney, number, styles } from '../ui/theme';
 export default function Portfolio() {
   const { scenario, forecast, update, canEdit, saving } = usePlanner();
   const [form, setForm] = useState<FormConfig | null>(null);
@@ -88,6 +89,7 @@ export default function Portfolio() {
   return (
     <View style={{ gap: 24 }}>
       {!!error && <Banner error>{error}</Banner>}
+      <AssumptionsNotice scenario={scenario} />
       <View style={[styles.card, { gap: 16 }]}>
         <T style={styles.sectionTitle}>Portfolio views</T>
         <View style={styles.wrap}>
@@ -263,7 +265,7 @@ export default function Portfolio() {
               {caps.reduce((n, c) => n + c.headcount, 0)} people ·{' '}
               {number(caps.reduce((n, c) => n + c.fte, 0))} FTE ·{' '}
               {number(caps.reduce((n, c) => n + c.personWeeks, 0))} available PW in {selectedMonth}{' '}
-              · {money(g.cost)} known horizon cost{g.complete ? '' : ' · INCOMPLETE'}
+              · {financialMoney(g.cost)} known horizon cost{g.complete ? '' : ' · INCOMPLETE'}
             </T>
             {!closed && (
               <DataTable
@@ -328,7 +330,7 @@ export default function Portfolio() {
               >
                 <T>
                   {i.name} · {i.owner || 'Owner unassigned'} · {rows.length} projects ·{' '}
-                  {money(sum(rows.map((r) => r.cost)))} known allocated cost
+                  {financialMoney(sum(rows.map((r) => r.cost)))} known allocated cost
                 </T>
                 <Button
                   small
@@ -355,9 +357,9 @@ export default function Portfolio() {
           rows={economics.map((r) => [
             `${r.project.name}${r.project.archived ? ' (archived)' : ''} · ${s.initiatives?.find((i) => i.id === r.project.initiativeId)?.name ?? 'Unassigned'}`,
             `${projectClassification(s, r.project).businessUnit} · ${projectClassification(s, r.project).theme}`,
-            money(r.cost),
-            r.budget === null ? 'Not set' : money(r.budget),
-            r.variance === null ? '—' : money(r.variance),
+            financialMoney(r.cost),
+            r.budget === null ? 'Not set' : financialMoney(r.budget),
+            r.variance === null ? '—' : financialMoney(r.variance),
             <Chip tone={r.complete ? 'green' : 'amber'}>
               {r.complete ? 'Known costs complete' : 'Incomplete'}
             </Chip>,
@@ -398,12 +400,12 @@ export default function Portfolio() {
           rows={(['project', 'unused capacity', 'reserved capacity', 'overhead'] as const).map(
             (bucket) => [
               bucket,
-              money(sum(allLines.filter((l) => l.bucket === bucket).map((l) => l.usd))),
+              financialMoney(sum(allLines.filter((l) => l.bucket === bucket).map((l) => l.usd))),
             ],
           )}
         />
         <T style={styles.sectionTitle}>
-          Total: {money(f.monthlyCosts.at(-1)?.cumulative ?? 0)}
+          Total: {financialMoney(f.monthlyCosts.at(-1)?.cumulative ?? 0)}
           {f.monthlyCosts.some((m) => !m.complete) ? ' · incomplete' : ''}
         </T>
       </View>

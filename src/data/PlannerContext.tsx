@@ -38,7 +38,7 @@ type Context = {
   rename: (name: string) => Promise<void>;
   clone: (name: string, snapshot: boolean) => Promise<void>;
   reload: () => Promise<void>;
-  create: (name: string) => Promise<void>;
+  create: (name: string, assumptions: ScenarioInputs['assumptions']) => Promise<void>;
   createAlternative: (
     name: string,
     inputs: ScenarioInputs,
@@ -351,10 +351,10 @@ export function PlannerProvider({ children }: { children: React.ReactNode }) {
             'create',
           );
         },
-        create: async (name) => {
+        create: async (name, assumptions) => {
           if (!workspace) throw new Error('Editor access required.');
           await perform(
-            () => repo.create(workspace.id, name, emptyInputs()),
+            () => repo.create(workspace.id, name, { ...emptyInputs(), assumptions }),
             'Blank plan created. Start by adding a team.',
             'create',
           );

@@ -26,12 +26,14 @@ Copy this template into a release issue or protected operational record. Complet
 ## Hosted application and financial acceptance
 
 - [ ] Configure HTTPS, asset routing, deep-link fallback, security headers and exact Auth redirects on the intended origin.
+- [ ] Run `npm run deployment:check` from the verified build with the intended `PLANNER_WEB_ORIGIN` and public Supabase settings. Record the matching release and HTTP results.
 - [ ] Verify production email delivery, expired/reused links, sign-out and error/retry states.
 - [ ] Verify owner/editor/viewer/outsider isolation, owner-only invitations, last-owner protection, immediate revocation and compensation visibility expectations.
 - [ ] In two sessions, cause a stale edit and verify conflict/reload without lost updates.
 - [ ] Create a team, multi-team project and milestone; adjust allocations, identify a gap, convert a proposal and compare delivery/cost changes.
 - [ ] Confirm an independent alternative and immutable historical/current snapshots survive reload.
 - [ ] Match the [reference financial cases](financial-model.md) across UI, CSV and XLSX; verify incomplete-cost flags for missing compensation/FX.
+- [ ] Confirm that unpriced alternatives have no comparable spending difference and that draft or mixed-version comparisons are flagged in both exports.
 - [ ] Finance approves availability, scope, sizing, hiring, compensation, employer-cost, currency, FX and expense assumptions. Do not adopt fictional defaults as approved rates.
 - [ ] Review keyboard navigation, focus return, labels, tabular chart alternatives, readable large-team tables, desktop and compact layouts, loading and failure states.
 

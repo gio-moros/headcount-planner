@@ -178,6 +178,9 @@ export function comparisonSummaryRows(activeId: string, comparisons: CalculatedS
     'Shared period end': comparison.months.at(-1) ?? '',
     'Shared months': comparison.months.length,
     'Shared-period known expense USD': row.knownCost,
+    'Comparable expense delta vs active USD': row.comparableDelta,
+    'Comparison status': row.comparisonStatus,
+    'Both assumptions confirmed': row.bothConfirmed ? 'Yes' : 'No',
     'Known cost delta vs active USD': row.knownCostDelta,
     'Shared-period complete': row.complete === null ? 'No overlap' : row.complete ? 'Yes' : 'No',
     'Both shared periods complete':

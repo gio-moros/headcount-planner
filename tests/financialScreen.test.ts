@@ -197,3 +197,16 @@ it('keeps partial cumulative balances visible after a period recovers, scoped to
   expect(screen.queryByText('Known costs only')).toBeNull();
   expect(screen.getAllByText('$10,000.01').length).toBeGreaterThan(1);
 });
+
+it('keeps assumption review distinct from complete pricing for snapshots and plans', () => {
+  setPlan('Source', 'API', 120000);
+  const view = render(React.createElement(Financial));
+  expect(screen.getByText(/Draft forecast.*review and confirm/)).toBeTruthy();
+  expect(screen.getByText('Complete')).toBeTruthy();
+  mocks.planner.scenario.kind = 'snapshot';
+  view.rerender(React.createElement(Financial));
+  expect(screen.getByText(/duplicate this snapshot/)).toBeTruthy();
+  mocks.planner.scenario.inputs.assumptions.confirmed = true;
+  view.rerender(React.createElement(Financial));
+  expect(screen.queryByText(/Draft forecast/)).toBeNull();
+});

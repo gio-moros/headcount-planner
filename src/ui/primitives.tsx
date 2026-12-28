@@ -242,6 +242,10 @@ export function FormDialog({
     if (savingRef.current) return;
     const visible = config.fields.filter((f) => !f.hide?.(values));
     for (const field of visible) {
+      if (field.required && field.type === 'checkbox' && values[field.key] !== true) {
+        setError('Check the required confirmation before continuing.');
+        return;
+      }
       if (
         field.required &&
         (values[field.key] === '' || values[field.key] === null || values[field.key] === undefined)
@@ -322,12 +326,12 @@ export function FormDialog({
               <T style={[styles.caption, { marginTop: 8 }]}>{config.subtitle}</T>
             )}
           </View>
+          {!!error && <Banner error>{error}</Banner>}
           <ScrollView
             style={{ flexGrow: 0 }}
             contentContainerStyle={{ padding: 24, gap: 16 }}
             keyboardShouldPersistTaps="handled"
           >
-            {!!error && <Banner error>{error}</Banner>}
             {config.fields
               .filter((f) => !f.hide?.(values))
               .map((field, index) => (

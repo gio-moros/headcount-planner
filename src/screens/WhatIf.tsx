@@ -2,7 +2,9 @@ import Decimal from 'decimal.js';
 import React, { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
+import { AssumptionsNotice } from '../ui/AssumptionsNotice';
 import { usePlanner } from '../data/PlannerContext';
+import { spendingDifference } from '../domain/comparison';
 import { calculateForecast, ENGINE_VERSION } from '../domain/forecast';
 import { applyWhatIf, estimateCase, projectEconomics, type WhatIfChange } from '../domain/planning';
 import { projectPlanSummary, projectsAtRisk } from '../domain/projectPlanning';
@@ -10,7 +12,7 @@ import { addDays, daysBetween } from '../domain/dates';
 import type { Forecast, ScenarioInputs } from '../domain/types';
 import { exportWorkbook } from '../domain/transfers';
 import { Banner, Button, DataTable, FormDialog, T, type FormConfig } from '../ui/primitives';
-import { money, styles } from '../ui/theme';
+import { financialMoney, styles } from '../ui/theme';
 type Preview = {
   sourceId: string;
   revision: number;
@@ -240,9 +242,24 @@ function ScenarioWhatIf() {
     }
   };
   const projected = preview?.forecast;
+  const difference =
+    projected && preview
+      ? spendingDifference(
+          f.monthlyCosts.at(-1)?.cumulative ?? 0,
+          projected.monthlyCosts.at(-1)?.cumulative ?? 0,
+          {
+            complete:
+              f.monthlyCosts.every((m) => m.complete) &&
+              projected.monthlyCosts.every((m) => m.complete),
+            sameVersion: f.version === projected.version,
+            confirmed: s.assumptions.confirmed && preview.inputs.assumptions.confirmed,
+          },
+        )
+      : null;
   return (
     <View style={{ gap: 24 }}>
       {!!error && <Banner error>{error}</Banner>}
+      <AssumptionsNotice scenario={scenario} />
       {forecast.version !== f.version && (
         <Banner>
           For this what-if comparison, both the current inputs and the preview use calculation
@@ -269,7 +286,7 @@ function ScenarioWhatIf() {
             The source plan changed. Recalculate this preview before saving or exporting.
           </Banner>
         )}
-        {preview && projected && !stale && (
+        {preview && projected && difference && !stale && (
           <>
             <T style={styles.caption}>
               {preview.change.hires} additional positions · {preview.change.scopePercent}% remaining
@@ -279,7 +296,7 @@ function ScenarioWhatIf() {
               {preview.change.hireDelay} days. Priority: {preview.change.priority ?? 'unchanged'}.
             </T>
             <DataTable
-              minWidth={650}
+              minWidth={790}
               columns={[
                 { label: 'Measure' },
                 { label: 'Current plan' },
@@ -289,13 +306,11 @@ function ScenarioWhatIf() {
               rows={[
                 [
                   'Known horizon expense',
-                  money(f.monthlyCosts.at(-1)?.cumulative ?? 0),
-                  money(projected.monthlyCosts.at(-1)?.cumulative ?? 0),
-                  money(
-                    new Decimal(projected.monthlyCosts.at(-1)?.cumulative ?? 0)
-                      .sub(f.monthlyCosts.at(-1)?.cumulative ?? 0)
-                      .toNumber(),
-                  ),
+                  financialMoney(f.monthlyCosts.at(-1)?.cumulative ?? 0),
+                  financialMoney(projected.monthlyCosts.at(-1)?.cumulative ?? 0),
+                  difference.comparableDelta === null
+                    ? difference.comparisonStatus
+                    : financialMoney(difference.comparableDelta),
                 ],
                 [
                   'Month-end headcount (last month)',
@@ -312,11 +327,10 @@ function ScenarioWhatIf() {
                 ],
               ]}
             />
-            {(f.monthlyCosts.some((m) => !m.complete) ||
-              projected.monthlyCosts.some((m) => !m.complete)) && (
+            {difference.comparisonStatus === 'Missing costs' && (
               <Banner>
                 Current or preview costs are incomplete. Set missing compensation or monthly
-                exchange rates before using the expense difference for a decision.
+                exchange rates to calculate the expense difference.
               </Banner>
             )}
             <DataTable
@@ -339,7 +353,7 @@ function ScenarioWhatIf() {
                     a ?? 'Unresolved',
                     b ?? 'Unresolved',
                     a && b ? daysBetween(a, b) : '—',
-                    money(previewCosts.get(p.id) ?? 0),
+                    financialMoney(previewCosts.get(p.id) ?? 0),
                   ];
                 })}
             />
@@ -433,8 +447,8 @@ function ScenarioWhatIf() {
               ]}
               rows={cases.rows.map((r) => [
                 r.name,
-                money(r.forecast.monthlyCosts.at(-1)?.cumulative ?? 0),
-                money(
+                financialMoney(r.forecast.monthlyCosts.at(-1)?.cumulative ?? 0),
+                financialMoney(
                   projectEconomics(r.inputs, r.forecast)
                     .reduce((n, e) => n.add(e.cost), new Decimal(0))
                     .toNumber(),

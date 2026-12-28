@@ -61,6 +61,10 @@ Both configurations use port 4173. Run them sequentially, and stop an old previe
 
 GitHub Actions now executes both browser suites in isolated runners. The [initial run](https://github.com/gio-moros/headcount-planner/actions/runs/46323068285) passed all six demo journeys and exposed a shared-test race: reloading immediately after a client-side link click could reload the previous route. The navigation helper now waits for the destination URL and asserts snapshot controls before and after reload. Inspect the [latest workflow result](https://github.com/gio-moros/headcount-planner/actions/workflows/verify.yml) for the current commit; an earlier successful run does not certify a changed commit. Before release, also manually review desktop/compact layouts, keyboard-only navigation, readable financial tables, loading/error/retry states and assistive labels on the deployed origin.
 
+## Release artifact checks
+
+`npm run build:production` checks the exported files as well as the environment. CI uses fictional public configuration and makes no requests to a hosted project. The release tests use temporary files and simulated responses to exercise stale bundles, missing routes, bad headers, invalid targets and incorrect asset types. Only an operator running `npm run deployment:check` with a configured HTTPS origin performs the live checks described in [deployment](deployment.md).
+
 ## CI contract
 
 [Verify planner](../.github/workflows/verify.yml) runs on pushes to main, pull requests and manual dispatch. Feature branches run through their pull request to avoid duplicate full backend/browser runs:

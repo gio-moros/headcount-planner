@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { View } from 'react-native';
 import { financialPeriods, withCumulativeStatus } from '../domain/financialPeriods';
 import { ArrowDownToLine, Plus } from 'lucide-react-native';
+import { AssumptionsNotice } from '../ui/AssumptionsNotice';
 import { usePlanner } from '../data/PlannerContext';
 import { sortedTeams, teamLabel } from '../domain/teams';
 import { COST_CATEGORIES } from '../domain/types';
@@ -141,6 +142,7 @@ function ScenarioFinancial() {
         }
       />
       {!!error && <Banner error>{error}</Banner>}
+      <AssumptionsNotice scenario={scenario} />
       {rows.some((row) => !row.complete) && (
         <Banner error>
           Forecast incomplete. The table shows known costs only. Check the monthly detail for
