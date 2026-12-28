@@ -130,12 +130,13 @@ export function ImportPreview({
             </View>
           )}
           <DataTable
+            fitColumns
             minWidth={700}
             columns={[
               { label: 'CSV row', width: 64 },
-              { label: 'Record', flex: 1.5 },
-              { label: 'Details', flex: 3 },
+              { label: 'Record', flex: 1 },
               ...(summary ? [{ label: 'Known USD', width: 125 }] : []),
+              { label: 'Details', flex: 3 },
             ]}
             rows={next[kind].slice(offset + start, offset + end).map((item, i) => {
               const row = start + i + 2;
@@ -177,8 +178,8 @@ export function ImportPreview({
               return [
                 row,
                 'role' in item ? item.name || item.role : item.name,
-                details.filter(Boolean).join(' · '),
                 ...(summary ? [amount] : []),
+                details.filter(Boolean).join(' · '),
               ];
             })}
           />

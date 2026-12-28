@@ -148,7 +148,15 @@ test('validated import, errors, and snapshot independence', async ({ page }) => 
   ).toBeVisible();
   await expect(page.getByText(/Incomplete total · 1 of 51/)).toBeVisible();
   await page.getByRole('button', { name: 'Last', exact: true }).click();
-  await expect(page.getByText('— · Missing pay')).toBeVisible();
+  // Scroll the page vertically without automatically revealing a clipped table column.
+  await page.getByRole('button', { name: 'Import validated rows' }).scrollIntoViewIfNeeded();
+  await expect(page.getByText('— · Missing pay')).toBeInViewport({ ratio: 0.99 });
+  await expect(page.getByRole('columnheader', { name: 'KNOWN USD' })).toBeInViewport({
+    ratio: 0.99,
+  });
+  const reviewTable = page.getByRole('table').filter({ hasText: 'Unpriced' });
+  const bounds = await reviewTable.boundingBox();
+  expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
   await page.screenshot({ path: 'test-results/import-preview.png', fullPage: true });
   await csv.fill(
     'team,role,currency,startDate,annualSalary\nPlatform,Imported engineer,USD,2027-01-01,120000',
