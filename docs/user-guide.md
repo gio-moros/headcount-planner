@@ -46,6 +46,10 @@ The position CSV template accepts employment kind, salary, bonus/employer percen
 
 Blank optional values default to employee, planned status, 1 FTE, no end date and the scenario's ramp-up assumption. Bonus, employer contributions, benefits and one-time costs default to zero. Contractors default to hourly billing with 40 committed paid hours per week. Blank salaries/rates remain unknown; explicit `0` means zero. Supply your own contractual inputs and review the preview. Imports add records; they do not update or deduplicate existing positions.
 
+Leave unused pay fields blank or zero. For a fixed fee, enter `kind=contractor`, `contractorMode=monthly` and `monthlyFee`. For hourly billing use `kind=contractor`, `contractorMode=hourly`, `hourlyRate` and `paidHoursPerWeek`. Employee compensation fields on a contractor, contractor rates on an employee, or two billing rates on one contractor block the file when the unused amount is nonzero. Use decimal numbers with a period as the decimal separator. Numbers that would lose precision when stored are rejected.
+
+Review up to 5,000 records per file. Use **First**, **Previous**, **Next** and **Last** to inspect records or validation errors. Row numbers count the header as row 1 and skip blank records. **Known expense from new rows** sums USD cost lines for all pages over the displayed months, including any priced benefits and one-time costs. It excludes existing data, proposals and amounts outside the horizon. A warning identifies how many rows have missing pay or exchange rates. Those rows can still be added to a draft. Resolve the missing inputs before relying on a total. An invalid file cannot be partially saved. Revalidate if the scenario changes.
+
 Earlier imports ignored additional compensation columns. Review any plans imported with those columns against their source files and correct existing positions; importing the same file again would add duplicate positions. Stored plans and snapshots are not automatically rewritten.
 
 ## Roadmap and projections

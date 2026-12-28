@@ -250,3 +250,106 @@ it('lets editors withdraw confirmation without clearing monthly rates or role de
   expect(next.assumptions).toMatchObject({ confirmed: false, horizonMonths: 12, fx, roleDefaults });
   expect(inputs.assumptions.confirmed).toBe(true);
 });
+
+function previewCsv(csv: string) {
+  fireEvent.change(screen.getByRole('textbox', { name: 'CSV content' }), {
+    target: { value: csv },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Validate and preview' }));
+}
+
+it('shows missing pay and FX beyond the first page before saving and resets the page on correction', () => {
+  mocks.planner.scenario.inputs.assumptions.horizonMonths = 1;
+  render(React.createElement(Settings));
+  fireEvent.click(screen.getByRole('button', { name: 'Import & export' }));
+  const header = 'team,role,currency,startDate,annualSalary\n';
+  const csv =
+    header +
+    'API,Developer,USD,2027-01-01,120000\n'.repeat(5) +
+    'API,Unknown,USD,2027-01-01,\nAPI,Canadian,CAD,2027-01-01,90000';
+  previewCsv(csv);
+  expect(screen.getByText('Records 1–5 of 7')).toBeTruthy();
+  expect(screen.getByText('Known expense from new rows · $50,000 USD')).toBeTruthy();
+  expect(screen.getByRole('alert').textContent).toContain('2 of 7');
+  expect(screen.queryByText('Canadian')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  expect(screen.getByText('Records 6–7 of 7')).toBeTruthy();
+  expect(screen.getByText('Canadian')).toBeTruthy();
+  expect(screen.getByText('— · Missing FX')).toBeTruthy();
+  expect(screen.getByText('— · Missing pay')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Previous' }));
+  expect(screen.getByText('Records 1–5 of 7')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Last' }));
+  previewCsv(header + 'API,Corrected,USD,2027-01-01,120000');
+  expect(screen.getByText('Known expense from new rows · $10,000 USD')).toBeTruthy();
+  expect(screen.getByText('Corrected')).toBeTruthy();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(mocks.planner.update).not.toHaveBeenCalled();
+});
+
+it('shows the expense owner, scope, dates, category, and cents across the chosen horizon', () => {
+  const inputs = mocks.planner.scenario.inputs;
+  inputs.projects = [
+    {
+      id: 'migration',
+      name: 'Migration',
+      description: '',
+      startDate: '2027-01-01',
+      deadline: '2027-03-31',
+      priority: 1,
+      archived: false,
+    },
+  ];
+  render(React.createElement(Settings));
+  fireEvent.click(screen.getByRole('button', { name: 'Import & export' }));
+  fireEvent.change(screen.getByLabelText('Import type'), { target: { value: 'expenses' } });
+  previewCsv(
+    'name,team,category,amount,currency,cadence,startDate,endDate,project\nBilling,API,Software,310,USD,monthly,2027-01-16,2027-01-31,Migration\nSetup,,Software,12.07,USD,once,2027-01-03,,',
+  );
+  expect(screen.getByText('Known expense from new rows · $172.07 USD')).toBeTruthy();
+  expect(
+    screen.getByText('API · Migration · Software · 310 USD · monthly · 2027-01-16 to 2027-01-31'),
+  ).toBeTruthy();
+  expect(screen.getByText('Shared · Software · 12.07 USD · once · 2027-01-03')).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Import type'), { target: { value: 'estimates' } });
+  previewCsv(
+    'project,team,personWeeks,optimistic,pessimistic,requiredRole\nMigration,API,8,6,10,Engineer',
+  );
+  expect(
+    screen.getByText('API · 8 person-weeks · optimistic 6 · pessimistic 10 · requires Engineer'),
+  ).toBeTruthy();
+  expect(screen.queryByText(/Known expense from new rows/)).toBeNull();
+  expect(
+    screen.getByRole('button', { name: 'Import validated rows' }).getAttribute('aria-disabled'),
+  ).not.toBe('true');
+});
+
+it('paginates all validation failures without enabling a partial import', () => {
+  render(React.createElement(Settings));
+  fireEvent.click(screen.getByRole('button', { name: 'Import & export' }));
+  previewCsv(
+    'team,role,currency,startDate,annualSalary,monthlyFee\n' +
+      'API,Engineer,USD,2027-01-01,120000,5000\n'.repeat(11),
+  );
+  expect(screen.getByText('Errors 1–5 of 11')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Last' }));
+  expect(screen.getByText(/Row 12: Unused pay fields for this employee: monthlyFee/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Import validated rows' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'First' }));
+  expect(screen.getByText(/Row 2: Unused pay fields/)).toBeTruthy();
+  expect(mocks.planner.update).not.toHaveBeenCalled();
+});
+
+it('clears compensation data when moving to another workspace', () => {
+  const view = render(React.createElement(Settings));
+  fireEvent.click(screen.getByRole('button', { name: 'Import & export' }));
+  previewCsv('team,role,currency,startDate,annualSalary\nAPI,Private,USD,2027-01-01,120000');
+  expect(screen.getByText('Private')).toBeTruthy();
+  mocks.planner = { ...mocks.planner, workspace: { ...mocks.planner.workspace, id: 'another' } };
+  view.rerender(React.createElement(Settings));
+  expect((screen.getByRole('textbox', { name: 'CSV content' }) as HTMLTextAreaElement).value).toBe(
+    '',
+  );
+  expect(screen.queryByText('Private')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Import validated rows' })).toBeNull();
+});

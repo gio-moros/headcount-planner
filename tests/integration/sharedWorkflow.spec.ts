@@ -276,6 +276,8 @@ it('connects sign-in, workspace creation, financial edits, snapshots, viewer inv
     screen.getByText(/annual full-time salary 120000 USD.*employer contributions 20%/),
   ).toBeTruthy();
   expect(screen.getByText(/Contractor · monthly fee 3100 USD/)).toBeTruthy();
+  expect(screen.getByText('Known expense from new rows · $31,450 USD')).toBeTruthy();
+  expect(current.scenario!.revision).toBe(importRevision);
   fireEvent.click(screen.getByRole('button', { name: 'Import validated rows' }));
   await waitFor(() => expect(current.scenario!.revision).toBe(importRevision + 1));
   const imported = await succeed(

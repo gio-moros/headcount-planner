@@ -125,10 +125,36 @@ test('validated import, errors, and snapshot independence', async ({ page }) => 
   await expect(page.getByText('Row 2: Unknown or ambiguous team: Missing')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Import validated rows' })).toHaveCount(0);
   await csv.fill(
+    'team,role,currency,startDate,annualSalary,monthlyFee\nPlatform,Engineer,USD,2027-01-01,120000,5000',
+  );
+  await page.getByRole('button', { name: 'Validate and preview' }).click();
+  await expect(
+    page.getByText(/Row 2: Unused pay fields for this employee: monthlyFee/),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Import validated rows' })).toHaveCount(0);
+  const state = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), LOCAL_KEY);
+  const start = state.scenarios[0].inputs.assumptions.startDate;
+  const months = state.scenarios[0].inputs.assumptions.horizonMonths;
+  await csv.fill(
+    'team,role,currency,startDate,annualSalary\n' +
+      `Platform,Preview,USD,${start},120000\n`.repeat(50) +
+      `Platform,Unpriced,USD,${start},`,
+  );
+  await page.getByRole('button', { name: 'Validate and preview' }).click();
+  await expect(
+    page.getByText(
+      `Known expense from new rows · $${(500000 * months).toLocaleString('en-US')} USD`,
+    ),
+  ).toBeVisible();
+  await expect(page.getByText(/Incomplete total · 1 of 51/)).toBeVisible();
+  await page.getByRole('button', { name: 'Last', exact: true }).click();
+  await expect(page.getByText('— · Missing pay')).toBeVisible();
+  await page.screenshot({ path: 'test-results/import-preview.png', fullPage: true });
+  await csv.fill(
     'team,role,currency,startDate,annualSalary\nPlatform,Imported engineer,USD,2027-01-01,120000',
   );
   await page.getByRole('button', { name: 'Validate and preview' }).click();
-  await expect(page.getByText('1 rows ready to import')).toBeVisible();
+  await expect(page.getByText('1 row ready to import')).toBeVisible();
   await page.getByRole('button', { name: 'Import validated rows' }).click();
   await navigate(page, 'Teams & positions');
   await expect(page.getByText('Imported engineer', { exact: true })).toBeVisible();
