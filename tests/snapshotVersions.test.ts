@@ -68,13 +68,13 @@ it('does not silently reinterpret a snapshot using an unknown calculation versio
 });
 
 it.each([LEGACY_ENGINE_VERSION, PREVIOUS_ENGINE_VERSION])(
-  'keeps fully costed %s forecasts identical except for the version label',
+  'keeps fully costed %s forecasts identical to 2.1.0 except for the version label',
   (version) => {
     const inputs = sampleInputs('2027-01-01');
     const { version: oldVersion, ...previous } = calculateForecast(inputs, {
       version,
     });
-    const { version: newVersion, ...current } = calculateForecast(inputs);
+    const { version: newVersion, ...current } = calculateForecast(inputs, { version: '2.1.0' });
     expect(oldVersion).not.toBe(newVersion);
     expect(current).toEqual(previous);
   },
@@ -205,4 +205,21 @@ it('rejects invalid current inputs and historically recognized invalid fields on
   );
   original.inputs.changes[0]!.annualSalary = -1;
   await expect(load(original)).rejects.toThrow('annualSalary');
+});
+
+it('corrects CAD half-cent ties in editable plans without repricing a saved review', () => {
+  const inputs = sampleInputs('2027-01-01');
+  const pinned = calculateForecast(inputs, { version: '2.1.0' });
+  const current = calculateForecast(inputs);
+  // CAD 2,062.50 at USD 0.73 is exactly USD 1,505.625.
+  const cadLine = (forecast: typeof current) =>
+    forecast.costLines.find(
+      (row) => row.currency === 'CAD' && row.month === '2027-01' && row.sourceAmount === 2062.5,
+    );
+  expect(cadLine(pinned)?.usd).toBe(1505.62);
+  expect(cadLine(current)?.usd).toBe(1505.63);
+  expect(pinned.monthlyCosts[0]!.total).toBe(179241.27);
+  expect(current.monthlyCosts[0]!.total).toBe(179241.28);
+  expect(current.delivery).toEqual(pinned.delivery);
+  expect(current.capacity).toEqual(pinned.capacity);
 });

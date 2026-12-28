@@ -6,7 +6,7 @@ Deployment requires a chosen HTTPS host, Supabase project, email provider, servi
 
 | Value                               | Required use                                                                |
 | ----------------------------------- | --------------------------------------------------------------------------- |
-| Node.js 24                          | Reproducible build runtime; install with `npm ci`                           |
+| Node.js 24.15+ (24.x)               | Reproducible build runtime; install with `npm ci`                           |
 | `EXPO_PUBLIC_SUPABASE_URL`          | Exact HTTPS hosted Supabase API URL                                         |
 | `EXPO_PUBLIC_SUPABASE_ANON_KEY`     | Publishable or legacy anon key for that project                             |
 | Supabase administrative credentials | Protected migration environment only; never client variables or public logs |
@@ -39,7 +39,7 @@ npm run build:production
 
 ## Migration and version compatibility
 
-All eight initial migrations are required. Migrations 003–004 enforce the JSON field and relational contract; 005 pins snapshot versions; 006 rejects null revisions; 007–008 support effective compensation and engine `2.1.0`. Migrations 003 and 007 validate existing data and stop on invalid plans. Investigate and explicitly repair editable input data before retrying; do not rewrite historical snapshots or disable validation.
+All nine migrations are required. Migrations 003–004 enforce the JSON field and relational contract; 005 pins snapshot versions; 006 rejects null revisions; 007–008 support effective compensation and engine `2.1.0`. Apply 009 before releasing a client that saves `2.1.1` snapshots. This migration extends the allowed version list without changing historical plans. Migrations 003 and 007 validate existing data and stop on invalid plans. Investigate and explicitly repair editable input data before retrying; do not rewrite historical snapshots or disable validation.
 
 Future migrations must be tested against existing plans and supported historical snapshots. Record expected lock/load impact and a recovery path. A database migration is not undone by reverting the web bundle. Prefer compatible additions and a reviewed forward fix over destructive rollback.
 
@@ -51,6 +51,6 @@ Verify Auth email delivery, invitation acceptance, all roles, revocation, confli
 
 ## Rollback
 
-For an application regression, select the retained verified deployment for the same backend. Confirm it can interpret every stored review version, including `2.1.0`, `2.0.1` and `2.0.0`. Test its sign-in, read and save paths on staging before promotion. A pre-versioning client is not a safe fallback once current reviews exist.
+For an application regression, select the retained verified deployment for the same backend. Confirm it can interpret every stored review version, including `2.1.1`, `2.1.0`, `2.0.1` and `2.0.0`. Test its sign-in, read and save paths on staging before promotion. A pre-versioning client is not a safe fallback once current reviews exist.
 
 For schema/data incidents, stop the rollout and preserve evidence. Use a reviewed forward migration or the [verified recovery procedure](recovery.md). Never test a restore on the live database. Record any data-loss window and require the service owner to authorize actual recovery. After rollback, repeat the affected smoke tests and record the incident in the release history.

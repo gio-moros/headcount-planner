@@ -3,16 +3,13 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 import { localSupabase } from './local-supabase-status.mjs';
+import { assertLocalSettings } from './check-config.mjs';
 export { localSupabase } from './local-supabase-status.mjs';
 
 function setup() {
   const path = '.env.local';
   const previous = existsSync(path) ? readFileSync(path, 'utf8') : '';
-  const configured = previous.match(/^EXPO_PUBLIC_SUPABASE_URL\s*=\s*["']?([^\s"']+)/m)?.[1];
-  if (configured && !['127.0.0.1', 'localhost'].includes(new URL(configured).hostname))
-    throw new Error(
-      '.env.local points to a hosted project. Preserve that file before configuring local development.',
-    );
+  assertLocalSettings(previous, path);
   console.log(
     'Starting the project’s local Supabase services. The first start downloads container images.',
   );
@@ -27,7 +24,7 @@ function setup() {
   const config = localSupabase();
   const preserved = previous
     .split('\n')
-    .filter((line) => !/^EXPO_PUBLIC_SUPABASE_(URL|ANON_KEY)=/.test(line))
+    .filter((line) => !/^\s*(?:export\s+)?EXPO_PUBLIC_SUPABASE_(URL|ANON_KEY)\s*=/.test(line))
     .join('\n')
     .trim();
   writeFileSync(

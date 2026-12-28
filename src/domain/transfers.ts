@@ -6,6 +6,7 @@ import { assertInputs } from './validation';
 import { milestoneOutlook, projectPlanSummary } from './projectPlanning';
 import { projectClassification, projectThemes } from './projectClassification';
 import { strategyRollups } from './strategyRollups';
+import { withCumulativeStatus } from './financialPeriods';
 import { compareScenarios, type CalculatedScenario } from './comparison';
 export type ImportKind = 'positions' | 'estimates' | 'expenses';
 export const templates: Record<ImportKind, string> = {
@@ -133,7 +134,7 @@ export function previewImport(
   return { next: errors.length ? undefined : next, errors, rows: parsed.data.length };
 }
 export function forecastRows(forecast: Forecast) {
-  return forecast.monthlyCosts.map((m) => ({
+  return withCumulativeStatus(forecast.monthlyCosts).map((m) => ({
     Month: m.month,
     'Month-end headcount': m.headcount,
     'Month-end FTE': m.fte,
@@ -141,6 +142,7 @@ export function forecastRows(forecast: Forecast) {
     'Cumulative known USD': m.cumulative,
     Complete: m.complete ? 'Yes' : 'No',
     'Engine version': forecast.version,
+    'Cumulative complete': m.cumulativeComplete ? 'Yes' : 'No',
   }));
 }
 
@@ -351,14 +353,18 @@ export function download(content: string | Uint8Array, name: string, type: strin
   if (typeof document === 'undefined')
     throw new Error('File downloads are available in the web app.');
   const blob = new Blob([content as BlobPart], { type });
-  const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = name;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  const url = URL.createObjectURL(blob);
+  try {
+    anchor.href = url;
+    anchor.download = name;
+    document.body.appendChild(anchor);
+    anchor.click();
+  } finally {
+    anchor.remove();
+    // Give a successful browser download time to claim the Blob before releasing it.
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
 }
 export async function buildForecastWorkbook(
   scenario: Scenario,

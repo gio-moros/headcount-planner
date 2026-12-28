@@ -31,6 +31,19 @@ function fixture() {
   return s;
 }
 describe('financial reporting and reconciliation', () => {
+  it('matches the exported closing FTE exactly across fractional positions on distinct teams', () => {
+    const s = fixture();
+    s.positions[0]!.fte = 0.1;
+    s.positions.push({ ...s.positions[0]!, id: 'second', teamId: 'b', fte: 0.2 });
+    const forecast = calculateForecast(s);
+    for (const period of ['month', 'quarter', 'year']) {
+      const closing = financialPeriods(forecast, period).at(-1)!;
+      expect(closing.fte).toBe(0.3);
+      expect(closing.fte).toBe(forecast.monthlyCosts.at(-1)!.fte);
+      expect(closing.headcount).toBe(2);
+      expect(financialPeriods(forecast, period, 'shared').at(-1)!.fte).toBe(0);
+    }
+  });
   it('sums expense flows but uses the closing headcount and FTE for quarters and years', () => {
     const s = fixture();
     s.positions[0]!.endDate = '2028-01-31';

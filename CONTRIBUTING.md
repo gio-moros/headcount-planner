@@ -1,6 +1,6 @@
 # Contributing
 
-Start with the [README](README.md) and [local development guide](docs/local-development.md). Use Node.js 24, install with `npm ci`, and use fictional data in tests, screenshots, issues and pull requests.
+Start with the [README](README.md) and [local development guide](docs/local-development.md). Use Node.js 24.15+ (24.x), install with `npm ci`, and use fictional data in tests, screenshots, issues and pull requests.
 
 ## Change workflow
 

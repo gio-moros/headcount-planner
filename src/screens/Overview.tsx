@@ -1,3 +1,4 @@
+import Decimal from 'decimal.js';
 import React, { useState } from 'react';
 import { Pressable, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
@@ -41,21 +42,24 @@ export default function Overview() {
   const s = scenario.inputs;
   const f = forecast;
   const year = f.monthlyCosts.slice(0, 12);
-  const annual = year.reduce((n, m) => n + m.total, 0);
+  const annual = year.at(-1)?.cumulative ?? 0;
   const activeProjects = s.projects.filter((p) => !p.archived);
   const riskProjects = projectsAtRisk(f);
   const atRisk = riskProjects.size;
   const unknown = f.delivery.some((d) => d.onTime === null);
   const gaps = f.staffingGaps.reduce((n, g) => n + (g.additionalFte ?? 0), 0);
   const infeasible = f.staffingGaps.some((g) => !g.feasible);
+  const spend = new Map<string | null, Decimal>();
+  for (const line of f.costLines)
+    spend.set(line.teamId, (spend.get(line.teamId) ?? new Decimal(0)).add(line.usd ?? 0));
   const byTeam = s.teams
     .map((t) => ({
       ...t,
       name: teamLabel(t),
-      value: f.costLines.filter((l) => l.teamId === t.id).reduce((n, l) => n + (l.usd ?? 0), 0),
+      value: spend.get(t.id)?.toNumber() ?? 0,
     }))
     .filter((t) => t.value > 0);
-  const shared = f.costLines.filter((l) => l.teamId === null).reduce((n, l) => n + (l.usd ?? 0), 0);
+  const shared = spend.get(null)?.toNumber() ?? 0;
   const exportFile = async () => {
     setExporting(true);
     setExportError('');
@@ -237,7 +241,7 @@ export default function Overview() {
             </View>
           </View>
           <T style={[styles.caption, { marginBottom: 25 }]}>
-            Your {s.assumptions.horizonMonths}-month outlook, with every cost accounted for.
+            Known engineering expenses across your {s.assumptions.horizonMonths}-month forecast.
           </T>
           <SpendChart forecast={f} cumulative={cumulative} />
           <View style={[styles.row, { justifyContent: 'space-between', marginTop: 14 }]}>

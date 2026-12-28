@@ -8,7 +8,7 @@ export default defineConfig({
       include: ['src/domain/**/*.ts'],
       exclude: ['src/domain/sample.ts', 'src/domain/types.ts'],
       reporter: ['text-summary', 'json-summary', 'lcov', 'html'],
-      thresholds: { statements: 94, branches: 88, functions: 97, lines: 95 },
+      thresholds: { statements: 98, branches: 92, functions: 100, lines: 100 },
     },
   },
   resolve: { conditions: ['node'] },

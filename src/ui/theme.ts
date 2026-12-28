@@ -5,13 +5,13 @@ export const colors = {
   white: '#FFFFFF',
   ink: '#243D35',
   text: '#33493F',
-  muted: '#78847B',
-  faint: '#A3ADA4',
+  muted: '#55685C',
+  faint: '#657369',
   line: '#E3E8DF',
   accent: '#2D6753',
   light: '#E6EFE6',
   lime: '#D7E9AE',
-  amber: '#936D35',
+  amber: '#805C24',
   amberBg: '#FBF3E5',
   red: '#A34D43',
   redBg: '#F9ECE8',
@@ -81,6 +81,13 @@ export const styles = StyleSheet.create({
     borderColor: '#EACCC4',
   },
 });
+const usdFormat = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 2,
+});
+export const financialMoney = (amount: number) => usdFormat.format(amount);
 export const money = (amount: number, compact = false) =>
   new Intl.NumberFormat('en-US', {
     style: 'currency',

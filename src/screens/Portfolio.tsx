@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
 import Decimal from 'decimal.js';
@@ -43,6 +43,14 @@ export default function Portfolio() {
     if (theme && theme !== 'all' && !projectThemes(scenario.inputs).some((t) => t.id === theme))
       setTheme('all');
   }, [scenario, businessUnit, theme]);
+  const allLines = useMemo(
+    () => (scenario && forecast ? attributeCosts(scenario.inputs, forecast) : []),
+    [scenario, forecast],
+  );
+  const allEconomics = useMemo(
+    () => (scenario && forecast ? projectEconomics(scenario.inputs, forecast, allLines) : []),
+    [scenario, forecast, allLines],
+  );
   if (!scenario || !forecast) return null;
   const s = scenario.inputs;
   const f = forecast;
@@ -57,10 +65,8 @@ export default function Portfolio() {
     businessUnitId: businessUnit === 'all' ? null : businessUnit,
     themeId: theme === 'all' ? null : theme,
   });
-  const economics = projectEconomics(s, f).filter((r) =>
-    projects.some((p) => p.id === r.project.id),
-  );
-  const allLines = attributeCosts(s, f);
+  const projectIds = new Set(projects.map((p) => p.id));
+  const economics = allEconomics.filter((r) => projectIds.has(r.project.id));
   const sum = (values: number[]) => values.reduce((n, v) => n.add(v), new Decimal(0)).toNumber();
   const nameForm = (
     kind: 'departments' | 'initiatives',
@@ -309,7 +315,7 @@ export default function Portfolio() {
           Budget is for the current forecast horizon. Allocated payroll uses scheduled work divided
           by paid FTE working weeks; direct project expenses are added once. These are forecast
           allocations, not actual project charges. Unfinished work beyond the horizon has no
-          invented future cost.
+          invented future cost. Remaining budget is unavailable when an allocated cost is missing.
         </T>
         {(s.initiatives ?? [])
           .filter((i) => initiative === 'all' || i.id === initiative)

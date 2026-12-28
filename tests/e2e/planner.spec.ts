@@ -140,6 +140,34 @@ test('mobile navigation and keyboard-accessible controls', async ({ page }) => {
   await page.getByRole('button', { name: 'Open navigation' }).click();
   await page.getByRole('link', { name: 'Projects', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Turn ambition into a plan.' })).toBeVisible();
+  const firstProject = page.getByRole('heading', {
+    name: 'Core platform modernization',
+    exact: true,
+  });
+  await expect(firstProject).toBeVisible();
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect
+      .poll(async () => {
+        const title = await firstProject.boundingBox();
+        if (!title || title.x < 0 || title.x + title.width > width) return false;
+        for (const name of ['Open plan', 'Edit project', 'Archive']) {
+          const action = await page
+            .getByRole('button', { name, exact: true })
+            .first()
+            .boundingBox();
+          if (
+            !action ||
+            action.y < title.y + title.height ||
+            action.x < 0 ||
+            action.x + action.width > width
+          )
+            return false;
+        }
+        return true;
+      })
+      .toBe(true);
+  }
   await page.screenshot({ path: 'test-results/projects-mobile.png', fullPage: true });
   await page.getByRole('button', { name: 'Open navigation' }).focus();
   await page.keyboard.press('Enter');

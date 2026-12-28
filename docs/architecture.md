@@ -1,6 +1,6 @@
 # Architecture
 
-Reviewed 2026-11-29. This describes the implementation in this repository; it does not imply that a hosted environment has been provisioned.
+Reviewed 2026-12-28. This describes the implementation in this repository; it does not imply that a hosted environment has been provisioned.
 
 ## Containers and trust boundaries
 
@@ -75,7 +75,7 @@ All writes must pass server authorization, even if a client bypasses disabled co
 
 ## Calculation boundary
 
-`calculateForecast(inputs)` is deterministic and independent of persistence, network and the current clock. `calculateScenarioForecast(scenario)` selects the pinned engine for a snapshot or the current engine for an editable plan. Current version is `2.1.0`; versions `2.0.0` and `2.0.1` remain supported for historical reviews. Copies of snapshots preserve their version; editable alternatives validate against the current contract.
+`calculateForecast(inputs)` is deterministic and independent of persistence, network and the current clock. `calculateScenarioForecast(scenario)` selects the pinned engine for a snapshot or the current engine for an editable plan. Current version is `2.1.1`. Versions `2.0.0`, `2.0.1` and `2.1.0` remain supported for historical reviews. Copies of snapshots preserve their version; editable alternatives validate against the current contract.
 
 Screens, previews, comparisons and exports share the engine. Money uses Decimal arithmetic, dates are date-only, and monthly FX is an explicit input. See [financial model](financial-model.md) for semantics. A new financial behavior needs version-compatibility tests and a reviewed database version contract; silently changing an old review is unacceptable.
 

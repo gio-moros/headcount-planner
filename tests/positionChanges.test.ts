@@ -1,7 +1,6 @@
 import { expect, it } from 'vitest';
 import {
   calculateForecast,
-  ENGINE_VERSION,
   LEGACY_ENGINE_VERSION,
   PREVIOUS_ENGINE_VERSION,
 } from '../src/domain/forecast';
@@ -159,7 +158,9 @@ it.each([LEGACY_ENGINE_VERSION, PREVIOUS_ENGINE_VERSION])(
     expect(() => calculateForecast(s)).toThrow('monthlyFee');
     s.changes[0]!.monthlyFee = 6200;
     expect(JSON.stringify(s)).toBe(before);
-    expect(ENGINE_VERSION).toBe('2.1.0');
+    expect(calculateForecast(s, { version: '2.1.0' }).monthlyCosts.map((m) => m.total)).toEqual([
+      4700, 6200,
+    ]);
   },
 );
 

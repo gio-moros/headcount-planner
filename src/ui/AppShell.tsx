@@ -171,7 +171,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               style={{
                 fontFamily: path === item.href ? 'DMSans_600SemiBold' : 'DMSans_400Regular',
                 fontSize: 13,
-                color: path === item.href ? colors.ink : '#6E7E71',
+                color: path === item.href ? colors.ink : colors.muted,
               }}
             >
               {item.label}
@@ -204,7 +204,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <GitBranch size={17} color={colors.accent} />
           <T style={{ fontSize: 12, fontFamily: 'DMSans_600SemiBold' }}>Make room for what if.</T>
         </View>
-        <T style={{ fontSize: 11, color: '#6C7D67', lineHeight: 18 }}>
+        <T style={{ fontSize: 11, color: colors.muted, lineHeight: 18 }}>
           Explore a different hiring plan without changing your baseline.
         </T>
         <Pressable

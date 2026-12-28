@@ -1,3 +1,4 @@
+import Decimal from 'decimal.js';
 import React, { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
@@ -38,6 +39,17 @@ function ScenarioWhatIf() {
         ? calculateForecast(scenario.inputs)
         : forecast,
     [scenario, forecast],
+  );
+  const previewCosts = useMemo(
+    () =>
+      new Map(
+        preview
+          ? projectEconomics(preview.inputs, preview.forecast).map(
+              (row) => [row.project.id, row.cost] as const,
+            )
+          : [],
+      ),
+    [preview],
   );
   if (!scenario || !forecast || !currentForecast) return null;
   const s = scenario.inputs;
@@ -280,8 +292,9 @@ function ScenarioWhatIf() {
                   money(f.monthlyCosts.at(-1)?.cumulative ?? 0),
                   money(projected.monthlyCosts.at(-1)?.cumulative ?? 0),
                   money(
-                    (projected.monthlyCosts.at(-1)?.cumulative ?? 0) -
-                      (f.monthlyCosts.at(-1)?.cumulative ?? 0),
+                    new Decimal(projected.monthlyCosts.at(-1)?.cumulative ?? 0)
+                      .sub(f.monthlyCosts.at(-1)?.cumulative ?? 0)
+                      .toNumber(),
                   ),
                 ],
                 [
@@ -326,10 +339,7 @@ function ScenarioWhatIf() {
                     a ?? 'Unresolved',
                     b ?? 'Unresolved',
                     a && b ? daysBetween(a, b) : '—',
-                    money(
-                      projectEconomics(preview.inputs, projected).find((x) => x.project.id === p.id)
-                        ?.cost ?? 0,
-                    ),
+                    money(previewCosts.get(p.id) ?? 0),
                   ];
                 })}
             />
@@ -424,7 +434,11 @@ function ScenarioWhatIf() {
               rows={cases.rows.map((r) => [
                 r.name,
                 money(r.forecast.monthlyCosts.at(-1)?.cumulative ?? 0),
-                money(projectEconomics(r.inputs, r.forecast).reduce((n, e) => n + e.cost, 0)),
+                money(
+                  projectEconomics(r.inputs, r.forecast)
+                    .reduce((n, e) => n.add(e.cost), new Decimal(0))
+                    .toNumber(),
+                ),
                 r.forecast.monthlyCosts.every((m) => m.complete) ? 'Complete' : 'Incomplete',
               ])}
             />

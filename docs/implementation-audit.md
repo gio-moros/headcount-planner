@@ -1,6 +1,8 @@
-# Implementation and completion audit
+# Initial implementation and completion audit
 
 Audited 2026-11-28 against the Engineering Headcount and Financial Planner plan, planning extensions, efficiency objective and local Supabase setup. This audit does not certify production readiness. The AI-agent/token discussion remains a proposed extension, not an implemented feature.
+
+This document preserves the initial pre-publication audit below. Its “unverified” browser/remote statuses are historical. The [current system audit](system-audit.md) supersedes those completion limits, records the subsequent CI results, performance work and Docker setup, and lists the remaining release work.
 
 ## Evidence scope
 

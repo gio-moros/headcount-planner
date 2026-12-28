@@ -1,66 +1,16 @@
 import { performance } from 'node:perf_hooks';
 import { createHash } from 'node:crypto';
 import { calculateForecast } from '../src/domain/forecast';
-import { emptyInputs, newPosition } from '../src/domain/sample';
-import { addMonths } from '../src/domain/dates';
+import { benchmarkFixture } from './benchmark-fixture';
+import { validateInputs } from '../src/domain/validation';
 
-const inputs = emptyInputs('2027-01-01');
-inputs.assumptions.confirmed = true;
-inputs.teams = Array.from({ length: 36 }, (_, index) => ({
-  id: `team-${index}`,
-  name: `Team ${index + 1}`,
-  code: `T${index + 1}`,
-  description: '',
-  color: '#2D6753',
-  availability: 0.65,
-  archived: false,
-}));
-inputs.positions = inputs.teams.flatMap((team) =>
-  Array.from({ length: 8 }, (_, index) => ({
-    ...newPosition(team.id, '2026-01-01'),
-    id: `${team.id}-position-${index}`,
-    status: 'current' as const,
-    annualSalary: 120000,
-    employerPercent: 20,
-    rampDays: 0,
-  })),
-);
-inputs.projects = Array.from({ length: 90 }, (_, index) => ({
-  id: `project-${index}`,
-  name: `Project ${index + 1}`,
-  description: '',
-  startDate: addMonths('2027-01-01', Math.floor(index / 30)),
-  deadline: addMonths('2027-01-01', 6 + Math.floor(index / 30)),
-  priority: index + 1,
-  archived: false,
-}));
-inputs.estimates = inputs.projects.flatMap((project, index) =>
-  Array.from({ length: 3 }, (_, offset) => ({
-    id: `${project.id}-estimate-${offset}`,
-    projectId: project.id,
-    teamId: inputs.teams[(index + offset) % 36]!.id,
-    size: 'custom' as const,
-    personWeeks: offset === 0 ? 16 : 8,
-  })),
-);
-inputs.dependencies = inputs.projects.map((project, index) => ({
-  id: `${project.id}-handoff`,
-  projectId: project.id,
-  teamId: inputs.teams[(index + 1) % 36]!.id,
-  predecessorProjectId: project.id,
-  predecessorTeamId: inputs.teams[index % 36]!.id,
-  predecessorMilestoneId: null,
-  lagDays: 2,
-}));
 const pressure = process.argv.includes('--deadline-pressure');
-if (pressure) {
-  inputs.assumptions.hiringLeadDays = 0;
-  inputs.assumptions.rampDays = 0;
-  for (const project of inputs.projects.slice(0, 3)) {
-    project.deadline = '2027-01-29';
-    inputs.estimates.find((estimate) => estimate.projectId === project.id)!.personWeeks = 80;
-  }
-}
+const complex = process.argv.includes('--complex');
+const teams = Number(process.argv.find((arg) => arg.startsWith('--teams='))?.split('=')[1] ?? 36);
+if (!Number.isInteger(teams) || teams < 3 || teams > 300) throw new Error('Use --teams=3..300.');
+const inputs = benchmarkFixture({ teams, pressure, complex });
+const errors = validateInputs(inputs);
+if (errors.length) throw new Error(`Invalid benchmark fixture: ${errors.join('; ')}`);
 const samples: number[] = [];
 let forecast;
 for (let run = 0; run < (process.argv.includes('--once') ? 1 : 3); run++) {
@@ -73,11 +23,15 @@ console.log(
     {
       workload: {
         deadlinePressure: pressure,
+        complex,
+        effectiveChanges: inputs.changes.length,
+        availabilityOverrides: inputs.teamAvailability?.length ?? 0,
+        capacityExceptions: inputs.capacityExceptions?.length ?? 0,
         teams: inputs.teams.length,
         positions: inputs.positions.length,
         projects: inputs.projects.length,
         teamEstimates: inputs.estimates.length,
-        dependencies: inputs.dependencies.length,
+        dependencies: inputs.dependencies?.length ?? 0,
         horizonMonths: inputs.assumptions.horizonMonths,
       },
       elapsedMs: samples,

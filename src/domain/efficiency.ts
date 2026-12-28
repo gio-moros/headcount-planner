@@ -63,11 +63,10 @@ export function efficiencyReport(
   );
   const capacity = f.capacity.filter((row) => inWindow(row.month) && inTeam(row.teamId));
   const summarize = (rows: typeof capacity) => {
+    const keys = new Set(rows.map((row) => JSON.stringify([row.month, row.teamId])));
     const paid = sum(
       f.resourceCapacity
-        .filter((resource) =>
-          rows.some((row) => row.month === resource.month && row.teamId === resource.teamId),
-        )
+        .filter((resource) => keys.has(JSON.stringify([resource.month, resource.teamId])))
         .map((row) => row.paidPersonWeeks ?? 0),
     );
     const available = sum(rows.map((row) => row.personWeeks));

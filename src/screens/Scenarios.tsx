@@ -40,8 +40,12 @@ export default function Scenarios() {
   const [exporting, setExporting] = useState(false);
   const [csvView, setCsvView] = useState('summary');
   const calculations = useMemo(
-    () => scenarios.map((s) => ({ scenario: s, forecast: calculateScenarioForecast(s) })),
-    [scenarios],
+    () =>
+      scenarios.map((s) => ({
+        scenario: s,
+        forecast: s === scenario && forecast ? forecast : calculateScenarioForecast(s),
+      })),
+    [scenarios, scenario, forecast],
   );
   if (!scenario || !forecast) return null;
   const comparison = compareScenarios(scenario.id, calculations);
