@@ -79,7 +79,11 @@ The browser suite observes worker startup and termination. The 100-team case swi
 
 ## Release artifact checks
 
-`npm run build:production` checks the exported files as well as the environment. CI uses fictional public configuration and makes no requests to a hosted project. The release tests use temporary files and simulated responses to exercise stale bundles, missing routes, bad headers, invalid targets and incorrect asset types. Only an operator running `npm run deployment:check` with a configured HTTPS origin performs the live checks described in [deployment](deployment.md).
+`npm run build:production` checks the exported files as well as the environment. CI uses fictional public configuration and makes no requests to a hosted project. The release tests use temporary files and simulated responses to exercise stale bundles, missing routes, bad headers, invalid targets and incorrect asset types. The media checks include fonts referenced by lazy routes, scaled images, corrupted bytes and unexpected symbolic links.
+
+Run `sh scripts/docker-release-test.sh` with Docker Compose 2.24.4 or later and OpenSSL 3. The Quality job runs this same command. It builds the [release image](deployment.md#container-release), generates a temporary certificate for `release.test` and starts the service on a private Docker network with no published ports. A separate container trusts that certificate for the test and compares actual HTTPS responses to the build. It checks all eleven routes, response headers, MIME types, deferred scripts, workers, fonts, images and cache policy. It also checks that four missing or private files return 404. The script removes the test containers, network and certificate on exit. The report at `test-results/release-container.json` lists the verified paths without response bodies or credentials.
+
+The isolated test does not exercise a production identity provider. Use `npm run deployment:check` with a configured HTTPS origin for the live checks described in [deployment](deployment.md).
 
 ## CI contract
 
@@ -87,7 +91,7 @@ The browser suite observes worker startup and termination. The 100-team case swi
 
 | Check                          | Required behavior                                                                                                                                                       |
 | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Quality                        | Formatting, docs links/scripts, generated schema, TypeScript, actionlint workflow validation, all-dependency audit and release export with synthetic settings           |
+| Quality                        | Formatting, docs links/scripts, generated schema, TypeScript, actionlint workflow validation, all-dependency audit and HTTPS test of the production image               |
 | Unit and domain coverage       | Unit/component/PGlite suite and coverage thresholds                                                                                                                     |
 | Demo browser                   | Demo build and eleven Playwright journeys, including monthly comparisons, concurrent saves, 36-team navigation, 100-team cancellation and reconciled CSV/XLSX downloads |
 | Shared backend and recovery    | Local Supabase startup, seed, integration, shared build/browser journey and isolated restore drill                                                                      |
@@ -95,7 +99,7 @@ The browser suite observes worker startup and termination. The 100-team case swi
 | Docker development             | Non-root image build, container verification, deep links, live source refresh and background scenario comparisons                                                       |
 | Release checks                 | Succeeds only when all six preceding jobs succeed; a skipped/cancelled/failed dependency fails the gate                                                                 |
 
-The recovery step still runs after an earlier test failure if the backend started successfully. Cleanup runs on success or failure. Coverage, browser reports, forecast timings and the exact hidden recovery evidence JSON are retained for 14 days. Browser artifacts contain only disposable fictional fixtures; never point these workflows at real workspace data. Recovery evidence omits raw data and credentials. CI does not upload `.env.local` or the entire hidden working directory.
+The recovery step still runs after an earlier test failure if the backend started successfully. Cleanup runs on success or failure. Coverage, browser reports, release container results, forecast timings and the exact hidden recovery evidence JSON are retained for 14 days. Browser artifacts contain only disposable fictional fixtures; never point these workflows at real workspace data. Recovery evidence omits raw data and credentials. CI does not upload `.env.local` or the entire hidden working directory.
 
 [Security](../.github/workflows/security.yml) runs CodeQL for JavaScript/TypeScript on pull requests, main pushes and a weekly schedule. Pull-request dependency review rejects newly introduced high/critical vulnerabilities. The runtime audit checks the full current production dependency tree. [Dependabot](../.github/dependabot.yml) proposes weekly npm, Docker base image and GitHub Actions updates; review and merge them normally.
 

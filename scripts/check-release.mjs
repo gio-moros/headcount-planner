@@ -1,5 +1,5 @@
-import { readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { lstatSync, readFileSync, readdirSync } from 'node:fs';
+import { extname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { loadBuildEnvironment, validateOrigin, validatePublicConfig } from './check-config.mjs';
 
@@ -22,6 +22,29 @@ const headers = {
   'referrer-policy': 'no-referrer',
   'permissions-policy': 'camera=(), microphone=(), geolocation=()',
 };
+const contentTypes = new Map([
+  ['.js', ['application/javascript', 'text/javascript']],
+  ['.css', ['text/css']],
+  ['.png', ['image/png']],
+  ['.ttf', ['font/ttf', 'application/x-font-ttf']],
+]);
+
+// Scaled images can be loaded at runtime without a literal path in the JS bundle.
+function collectMedia(directory, path, media) {
+  const local = join(directory, path);
+  const stat = lstatSync(local);
+  if (stat.isSymbolicLink()) throw new Error('Unexpected symbolic link in exported media.');
+  if (stat.isDirectory()) {
+    for (const name of readdirSync(local)) {
+      if (!/^[a-zA-Z0-9_.@-]+$/.test(name)) throw new Error('Unexpected media filename.');
+      collectMedia(directory, path + '/' + name, media);
+    }
+    return;
+  }
+  if (!stat.isFile() || !/\.(ttf|png)$/.test(path)) throw new Error('Unexpected media type.');
+  if (!stat.size) throw new Error('Empty release asset.');
+  media.set(path, readFileSync(local));
+}
 
 // Inspect the files that will ship. An environment check alone cannot detect a stale export.
 export function inspectRelease(directory, env) {
@@ -47,11 +70,15 @@ export function inspectRelease(directory, env) {
   // Metro references lazy routes and worker scripts from its JavaScript module maps.
   // Walk only paths reached from this entry page so an orphaned old file cannot satisfy the check.
   const scripts = new Set(entries.filter((path) => path.endsWith('.js')));
+  const media = new Map();
+  collectMedia(directory, '/assets', media);
   for (const path of scripts) {
     const text = assets.get(path);
     if (!text) throw new Error('Missing deferred JavaScript or worker asset in release.');
     for (const match of text.matchAll(/"(\/_expo\/static\/js\/web\/[^"\s]+\.js)"/g))
       scripts.add(match[1]);
+    for (const match of text.matchAll(/"(\/assets\/[^"\s]+\.(?:ttf|png))"/g))
+      if (!media.has(match[1])) throw new Error('Missing media referenced by the app.');
   }
   const values = [env.EXPO_PUBLIC_SUPABASE_URL, env.EXPO_PUBLIC_SUPABASE_ANON_KEY];
   const matchesConfig = [...scripts].some((path) =>
@@ -71,7 +98,7 @@ export function inspectRelease(directory, env) {
     Object.entries(headers).some(([key, value]) => !policies.includes(key + ': ' + value))
   )
     throw new Error('Missing response header policy in release.');
-  return { index, assets };
+  return { index, assets, media };
 }
 
 /**
@@ -86,6 +113,7 @@ export async function verifyDeployment(release, webOrigin, request = fetch) {
   for (const [path, expected] of [
     ...routes.map((route) => [route, release.index]),
     ...release.assets,
+    ...release.media,
   ]) {
     const response = await request(origin + path, {
       redirect: 'error',
@@ -95,19 +123,16 @@ export async function verifyDeployment(release, webOrigin, request = fetch) {
     if (response.status !== 200)
       throw new Error('Unexpected HTTP status for ' + path + ': ' + response.status);
     const type = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
-    const script = path.endsWith('.js');
-    const style = path.endsWith('.css');
-    const allowed = script
-      ? ['application/javascript', 'text/javascript']
-      : [style ? 'text/css' : 'text/html'];
+    const allowed = contentTypes.get(extname(path)) ?? ['text/html'];
     if (!allowed.includes(type)) throw new Error('Unexpected response type for ' + path);
-    if (!script && !style) {
+    if (routes.includes(path)) {
       for (const [name, value] of Object.entries(headers)) {
         if (response.headers.get(name)?.toLowerCase().replace(/,\s*/g, ', ') !== value)
           throw new Error('Unexpected ' + name + ' policy for ' + path);
       }
     }
-    if ((await response.text()) !== expected)
+    const bytes = Buffer.isBuffer(expected) ? expected : Buffer.from(expected);
+    if (!bytes.equals(new Uint8Array(await response.arrayBuffer())))
       throw new Error('Published response differs from this release for ' + path);
   }
 }
@@ -124,7 +149,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
           routes.length +
           ' routes and ' +
           release.assets.size +
-          ' script/style assets.',
+          ' scripts/styles and ' +
+          release.media.size +
+          ' fonts/images.',
       );
     }
   } catch (error) {

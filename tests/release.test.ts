@@ -1,4 +1,4 @@
-import { copyFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
@@ -12,6 +12,8 @@ const origin = 'https://deploy.example.invalid';
 const entry = '/_expo/static/js/web/entry-test.js';
 const lazy = '/_expo/static/js/web/[section]-test.js';
 const css = '/_expo/static/css/global.css';
+const font = '/assets/node_modules/@expo-google-fonts/dm-sans/font.ttf';
+const image = '/assets/icon@2x.png';
 const index =
   '<link rel="stylesheet" href="' + css + '"><script src="' + entry + '" defer></script>';
 const headers = {
@@ -26,6 +28,7 @@ beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), 'forma-release-'));
   mkdirSync(join(directory, '_expo/static/js/web'), { recursive: true });
   mkdirSync(join(directory, '_expo/static/css'), { recursive: true });
+  mkdirSync(join(directory, 'assets/node_modules/@expo-google-fonts/dm-sans'), { recursive: true });
   writeFileSync(join(directory, 'index.html'), index);
   writeFileSync(join(directory, css), 'body {}');
   writeFileSync(join(directory, entry), 'main(' + JSON.stringify(lazy) + ')');
@@ -129,3 +132,64 @@ it('cannot use public settings left over in an unreachable script', () => {
   writeFileSync(join(directory, entry), 'main()');
   expect(() => inspectRelease(directory, env)).toThrow('backend configuration');
 });
+
+it('rejects a missing font referenced by a lazy route before publishing', () => {
+  writeFileSync(join(directory, lazy), JSON.stringify([...Object.values(env), font]));
+  expect(() => inspectRelease(directory, env)).toThrow('Missing media');
+});
+
+it('rejects empty media and links that would read outside the exported asset directory', () => {
+  writeFileSync(join(directory, font), '');
+  expect(() => inspectRelease(directory, env)).toThrow('Empty release asset');
+  rmSync(join(directory, font));
+  symlinkSync(join(directory, 'index.html'), join(directory, font));
+  expect(() => inspectRelease(directory, env)).toThrow('symbolic link');
+});
+
+it.each(['valid', 'corrupt image', 'fallback HTML', 'missing font'])(
+  'verifies fonts and scaled images as binary content (%s)',
+  async (mode) => {
+    const bytes = Uint8Array.from([0, 127, 254, 255]);
+    writeFileSync(join(directory, font), bytes);
+    writeFileSync(join(directory, image), bytes);
+    const release = inspectRelease(directory, env);
+    const fetched = new Set<string>();
+    const request = async (url: string) => {
+      const path = new URL(url).pathname;
+      fetched.add(path);
+      if (path === image) {
+        // These differ in bytes even though text decoding replaces both invalid UTF-8 bytes.
+        const body = mode === 'corrupt image' ? Uint8Array.from([0, 127, 255, 254]) : bytes;
+        return new Response(body, { headers: { 'content-type': 'image/png' } });
+      }
+      if (path === font) {
+        if (mode === 'fallback HTML') return new Response(index, { headers });
+        return new Response(bytes, {
+          status: mode === 'missing font' ? 404 : 200,
+          headers: { 'content-type': 'font/ttf' },
+        });
+      }
+      if (release.assets.has(path))
+        return new Response(release.assets.get(path), {
+          headers: {
+            'content-type': path.endsWith('.css') ? 'text/css' : 'application/javascript',
+          },
+        });
+      return new Response(index, { headers });
+    };
+    const result = verifyDeployment(release, origin, request);
+    if (mode === 'valid') {
+      await result;
+      expect(fetched.has(font)).toBe(true);
+      expect(fetched.has(image)).toBe(true);
+    } else {
+      await expect(result).rejects.toThrow(
+        mode === 'corrupt image'
+          ? 'differs'
+          : mode === 'fallback HTML'
+            ? 'response type'
+            : 'status',
+      );
+    }
+  },
+);

@@ -26,6 +26,7 @@ Copy this template into a release issue or protected operational record. Complet
 ## Hosted application and financial acceptance
 
 - [ ] Configure HTTPS, asset routing, deep-link fallback, security headers and exact Auth redirects on the intended origin.
+- [ ] For a container release, confirm the running image digest and retain an earlier compatible image. Test a rollback on staging.
 - [ ] Run `npm run deployment:check` from the verified build with the intended `PLANNER_WEB_ORIGIN` and public Supabase settings. Record the matching release and HTTP results.
 - [ ] Verify production email delivery, expired/reused links, sign-out and error/retry states.
 - [ ] Verify owner/editor/viewer/outsider isolation, owner-only invitations, last-owner protection, immediate revocation and compensation visibility expectations.
