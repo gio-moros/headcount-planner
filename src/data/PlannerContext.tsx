@@ -11,6 +11,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Session } from '@supabase/supabase-js';
 import type { Forecast, Scenario, ScenarioInputs, Workspace } from '../domain/types';
 import { scenarioTask } from './forecastTask';
+import { watchWorkspaceAccess } from './workspaceAccess';
 import { useForecastBatch } from './useForecastBatch';
 import { emptyInputs } from '../domain/sample';
 import { LocalRepository, type Repository } from './repository';
@@ -35,6 +36,7 @@ type Context = {
   canEdit: boolean;
   canCreate: boolean;
   saving: boolean;
+  saveUnconfirmed: boolean;
   notice: string | null;
   repo: Repository;
   update: (mutate: (inputs: ScenarioInputs) => void, message?: string) => Promise<void>;
@@ -63,6 +65,7 @@ export function PlannerProvider({ children }: { children: React.ReactNode }) {
   const [scenarios, setScenarios] = useState<Scenario[]>([]);
   const [selected, setSelected] = useState('');
   const [saving, setSaving] = useState(false);
+  const [saveUnconfirmed, setSaveUnconfirmed] = useState(false);
   const busy = useRef(false);
   const pendingSave = useRef<Promise<Scenario> | null>(null);
   const epoch = useRef(0);
@@ -78,6 +81,7 @@ export function PlannerProvider({ children }: { children: React.ReactNode }) {
     busy.current = false;
     pendingSave.current = null;
     setSaving(false);
+    setSaveUnconfirmed(false);
     setLoadedScope('');
     setError(null);
     setNotice(null);
@@ -86,7 +90,7 @@ export function PlannerProvider({ children }: { children: React.ReactNode }) {
     invalidate();
     setDemoState(value);
   };
-  const repo = useMemo(
+  const repo = useMemo<Repository>(
     () => (demo ? new LocalRepository(AsyncStorage) : new CloudRepository()),
     [demo],
   );
@@ -178,6 +182,8 @@ export function PlannerProvider({ children }: { children: React.ReactNode }) {
         requestEpoch === epoch.current &&
         activeScope.current === selectionKey;
       setLoading(true);
+      setNotice(null);
+      setSaveUnconfirmed(false);
       setLoadedScope('');
       setError(null);
       try {
@@ -231,6 +237,40 @@ export function PlannerProvider({ children }: { children: React.ReactNode }) {
       loadSequence.current += 1;
     };
   }, [demo, session?.user.id, authReady, fetchData, invalidate]);
+  const refreshAccess = useCallback(
+    (reason: 'changed' | 'unavailable') => {
+      invalidate();
+      setScenarios([]);
+      setWorkspaces([]);
+      setSelected('');
+      if (reason === 'changed') {
+        void fetchData(workspaceId);
+      } else {
+        setLoading(false);
+        setError('We couldn’t verify your workspace access. Check your connection and try again.');
+      }
+    },
+    [invalidate, fetchData, workspaceId],
+  );
+  useEffect(() => {
+    const userId = session?.user.id;
+    if (demo || !userId || !workspace || !repo.memberRole || typeof document === 'undefined')
+      return;
+    const started = epoch.current;
+    const load = loadSequence.current;
+    return watchWorkspaceAccess(
+      workspace.role,
+      (signal) => repo.memberRole!(workspace.id, userId, signal),
+      (reason) => {
+        if (
+          started === epoch.current &&
+          load === loadSequence.current &&
+          activeScope.current === selectionKey
+        )
+          refreshAccess(reason);
+      },
+    );
+  }, [demo, session?.user.id, repo, workspace, refreshAccess, selectionKey]);
   useEffect(() => {
     if (!loading && scenario && workspace)
       void AsyncStorage.setItem(
@@ -257,6 +297,7 @@ export function PlannerProvider({ children }: { children: React.ReactNode }) {
     const current = () => requestEpoch === epoch.current && activeScope.current === selectionKey;
     busy.current = true;
     setSaving(true);
+    setNotice(null);
     setError(null);
     let request: Promise<Scenario> | null = null;
     try {
@@ -270,9 +311,20 @@ export function PlannerProvider({ children }: { children: React.ReactNode }) {
           : [...previous, result],
       );
       if (activeScenario.current === sourceId) setSelected(result.id);
+      setSaveUnconfirmed(false);
       setNotice(message);
     } catch (e) {
-      if (current()) setError((e as Error).message);
+      if (current()) {
+        const failure = e as { message?: string; code?: string };
+        if (!demo && (failure?.code === '42501' || failure?.message === 'Not authorized')) {
+          refreshAccess('changed');
+        } else {
+          setSaveUnconfirmed(true);
+          setError(
+            failure?.message || 'Save not confirmed. Reload the plan to check the latest revision.',
+          );
+        }
+      }
       throw e;
     } finally {
       if (pendingSave.current === request) pendingSave.current = null;
@@ -325,6 +377,7 @@ export function PlannerProvider({ children }: { children: React.ReactNode }) {
         canEdit,
         canCreate,
         saving,
+        saveUnconfirmed,
         notice,
         repo,
         update,

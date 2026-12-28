@@ -72,3 +72,80 @@ it('checks the stored source revision when saving a what-if alternative', async 
     (await r.list()).scenarios.find((s) => s.id === revised.id)!.inputs.positions[0]!.annualSalary,
   ).not.toBe(1);
 });
+
+function sharedDemo() {
+  const values = new Map<string, string>();
+  let writable = true;
+  const storage = {
+    getItem: async (key: string) => values.get(key) ?? null,
+    setItem: async (key: string, value: string) => {
+      if (!writable) throw new Error('Storage full');
+      values.set(key, value);
+    },
+  };
+  return {
+    a: new LocalRepository(storage),
+    b: new LocalRepository(storage),
+    setWritable(value: boolean) {
+      writable = value;
+    },
+  };
+}
+
+it('initializes the demo once when two views open simultaneously', async () => {
+  const { a, b } = sharedDemo();
+  const [first, second] = await Promise.all([a.list(), b.list()]);
+  expect(second).toEqual(first);
+  expect(await a.list()).toEqual(first);
+});
+
+it('accepts exactly one of two simultaneous edits and preserves the winning payroll and revision', async () => {
+  const { a, b } = sharedDemo();
+  const source = (await a.list()).scenarios[0]!;
+  const changes = [120000, 180000].map((annualSalary) => {
+    const inputs = structuredClone(source.inputs);
+    inputs.positions[0]!.annualSalary = annualSalary;
+    return inputs;
+  });
+  const saves = await Promise.allSettled([
+    a.save(source, changes[0]!),
+    b.save(source, changes[1]!),
+  ]);
+  const successful = saves.filter((r) => r.status === 'fulfilled');
+  expect(successful).toHaveLength(1);
+  expect(saves.find((r) => r.status === 'rejected')?.reason.message).toContain('REVISION_CONFLICT');
+  const stored = (await b.list()).scenarios[0]!;
+  expect(stored).toEqual(successful[0]!.value);
+  expect(stored.revision).toBe(source.revision + 1);
+  expect(await a.audit()).toHaveLength(1);
+});
+
+it('retains concurrent snapshots, alternatives and blank plans together with their audit history', async () => {
+  const { a, b } = sharedDemo();
+  const source = (await a.list()).scenarios[0]!;
+  const cases = await Promise.all([
+    a.clone(source, 'Budget review', true),
+    b.createAlternative(source, 'Hiring alternative', source.inputs),
+    a.create(source.workspaceId, 'Separate plan', source.inputs),
+    b.clone(source, 'Baseline backup', false),
+  ]);
+  const saved = (await a.list()).scenarios;
+  expect(saved).toHaveLength(5);
+  expect(saved).toEqual(expect.arrayContaining([source, ...cases]));
+  const history = await b.audit();
+  expect(history).toHaveLength(cases.length);
+  expect(history.map((h) => h.scenarioId).sort()).toEqual(cases.map((s) => s.id).sort());
+});
+
+it('releases the write queue after a storage failure without recording a phantom update', async () => {
+  const { a, b, setWritable } = sharedDemo();
+  const source = (await a.list()).scenarios[0]!;
+  setWritable(false);
+  await expect(a.save(source, source.inputs, 'Failed')).rejects.toThrow('Storage full');
+  expect(await b.audit()).toEqual([]);
+  expect((await b.list()).scenarios[0]).toEqual(source);
+  setWritable(true);
+  const retry = await b.save(source, source.inputs, 'Retry');
+  expect(retry.revision).toBe(source.revision + 1);
+  expect(await a.audit()).toHaveLength(1);
+});

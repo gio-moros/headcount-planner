@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Protected concurrent demo saves and copies across tabs with Web Locks. Shared plans now recheck membership while open. Failed saves remain visibly unconfirmed until the planner reloads or a save succeeds.
+
 - Release browser download resources on success and failure. Added coverage for archived dependencies, delays, malformed imports and invalid references. CI now requires every measured domain line and function to run.
 
 - Reconciled fractional FTE in the financial table with monthly exports, fixed overlapping compact project controls and updated packages to Expo SDK 58 recommendations. Use Node.js 24.15 or newer in the 24.x line for the test tooling.

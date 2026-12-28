@@ -45,6 +45,18 @@ function scenarioFromRow(row: ScenarioRow): Scenario {
   return scenario;
 }
 export class CloudRepository implements Repository {
+  async memberRole(workspaceId: string, userId: string, signal: AbortSignal) {
+    const { data, error, status } = await supabase!
+      .from('workspace_members')
+      .select('role')
+      .eq('workspace_id', workspaceId)
+      .eq('user_id', userId)
+      .abortSignal(signal)
+      .maybeSingle<{ role: Workspace['role'] }>();
+    if (status === 401 || status === 403) return null;
+    if (error) throw error;
+    return data?.role ?? null;
+  }
   async list(workspaceId?: string) {
     const client = supabase!;
     const { data: auth, error: authError } = await client.auth.getUser();

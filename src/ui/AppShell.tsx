@@ -76,6 +76,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         >
           <Banner error>{p.error}</Banner>
           <Button onPress={() => void p.reload()}>Try again</Button>
+          {p.mode === 'cloud' && (
+            <>
+              {!!authError && <Banner error>{authError}</Banner>}
+              <Button variant="secondary" disabled={signingOut} onPress={() => void signOut()}>
+                {signingOut ? 'Signing out…' : 'Sign out'}
+              </Button>
+            </>
+          )}
         </View>
       );
     return <WorkspaceSetup />;
@@ -334,7 +342,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <T
               style={{ fontSize: 10, color: colors.muted, display: width < 600 ? 'none' : 'flex' }}
             >
-              {p.saving ? 'Saving…' : p.mode === 'local' ? 'Saved locally' : 'Saved to workspace'}
+              {p.saving
+                ? 'Saving…'
+                : p.saveUnconfirmed
+                  ? 'Save not confirmed'
+                  : p.mode === 'local'
+                    ? 'Saved locally'
+                    : 'Saved to workspace'}
             </T>
             <View
               style={{ width: 1, height: 19, backgroundColor: colors.line, marginHorizontal: 3 }}

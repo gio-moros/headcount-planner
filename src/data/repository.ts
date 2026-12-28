@@ -1,5 +1,5 @@
 import { assertPlanningHistory } from '../domain/planningHistory';
-import type { AuditEntry, Scenario, ScenarioInputs, Workspace } from '../domain/types';
+import type { AuditEntry, MemberRole, Scenario, ScenarioInputs, Workspace } from '../domain/types';
 import { sampleInputs, uid } from '../domain/sample';
 import { assertInputs } from '../domain/validation';
 import {
@@ -9,6 +9,7 @@ import {
   scenarioEngineVersion,
 } from '../domain/versions';
 export interface Repository {
+  memberRole?(workspaceId: string, userId: string, signal: AbortSignal): Promise<MemberRole | null>;
   list(workspaceId?: string): Promise<{ workspaces: Workspace[]; scenarios: Scenario[] }>;
   save(scenario: Scenario, inputs: ScenarioInputs, name?: string): Promise<Scenario>;
   clone(scenario: Scenario, name: string, snapshot: boolean): Promise<Scenario>;
@@ -18,6 +19,22 @@ export interface Repository {
 }
 type LocalState = { workspace: Workspace; scenarios: Scenario[]; audit: AuditEntry[] };
 export const LOCAL_KEY = 'forma.planner.v1';
+// Scenarios and audit entries share one storage key. Keep the full read/check/write
+// sequence exclusive, including the first read that creates the sample workspace.
+let localQueue: Promise<void> = Promise.resolve();
+function withLocalLock<T>(operation: () => Promise<T>): Promise<T> {
+  if (typeof window !== 'undefined' && window.navigator?.locks)
+    return window.navigator.locks.request(LOCAL_KEY, operation);
+
+  // Native runtimes and older web contexts can coordinate within one JS runtime.
+  const result = localQueue.then(operation);
+  localQueue = result.then(
+    () => {},
+    () => {},
+  );
+  return result;
+}
+
 export class LocalRepository implements Repository {
   constructor(
     private storage: {
@@ -25,6 +42,9 @@ export class LocalRepository implements Repository {
       setItem(key: string, value: string): Promise<void>;
     },
   ) {}
+  private access<T>(operation: (state: LocalState) => Promise<T> | T): Promise<T> {
+    return withLocalLock(async () => operation(await this.read()));
+  }
   private async read(): Promise<LocalState> {
     const stored = await this.storage.getItem(LOCAL_KEY);
     if (stored) {
@@ -49,8 +69,7 @@ export class LocalRepository implements Repository {
     return state;
   }
   async list() {
-    const state = await this.read();
-    return { workspaces: [state.workspace], scenarios: state.scenarios };
+    return this.access((state) => ({ workspaces: [state.workspace], scenarios: state.scenarios }));
   }
   private async mutate(
     scenario: Scenario,
@@ -59,30 +78,31 @@ export class LocalRepository implements Repository {
   ): Promise<Scenario> {
     if (!name.trim() || name.trim().length > 100)
       throw new Error('Use a scenario name between 1 and 100 characters.');
-    const state = await this.read();
-    const current = state.scenarios.find((s) => s.id === scenario.id);
-    if (!current || current.revision !== scenario.revision)
-      throw new Error('REVISION_CONFLICT: this plan changed. Reload before saving.');
-    const result = operation(current);
-    inputsForEngine(result.inputs, scenarioEngineVersion(result));
-    const index = state.scenarios.findIndex((s) => s.id === result.id);
-    if (index < 0) state.scenarios.push(result);
-    else state.scenarios[index] = result;
-    state.audit.unshift({
-      id: uid(),
-      scenarioId: result.id,
-      actor: 'You (local demo)',
-      action:
-        index < 0
-          ? result.kind === 'snapshot'
-            ? 'Snapshot created'
-            : 'Plan duplicated'
-          : 'Plan updated',
-      at: result.updatedAt,
-      revision: result.revision,
+    return this.access(async (state) => {
+      const current = state.scenarios.find((s) => s.id === scenario.id);
+      if (!current || current.revision !== scenario.revision)
+        throw new Error('REVISION_CONFLICT: this plan changed. Reload before saving.');
+      const result = operation(current);
+      inputsForEngine(result.inputs, scenarioEngineVersion(result));
+      const index = state.scenarios.findIndex((s) => s.id === result.id);
+      if (index < 0) state.scenarios.push(result);
+      else state.scenarios[index] = result;
+      state.audit.unshift({
+        id: uid(),
+        scenarioId: result.id,
+        actor: 'You (local demo)',
+        action:
+          index < 0
+            ? result.kind === 'snapshot'
+              ? 'Snapshot created'
+              : 'Plan duplicated'
+            : 'Plan updated',
+        at: result.updatedAt,
+        revision: result.revision,
+      });
+      await this.storage.setItem(LOCAL_KEY, JSON.stringify(state));
+      return structuredClone(result);
     });
-    await this.storage.setItem(LOCAL_KEY, JSON.stringify(state));
-    return structuredClone(result);
   }
   async save(scenario: Scenario, inputs: ScenarioInputs, name = scenario.name) {
     assertInputs(inputs);
@@ -137,32 +157,33 @@ export class LocalRepository implements Repository {
     assertInputs(inputs);
     if (!name.trim() || name.trim().length > 100)
       throw new Error('Use a name between 1 and 100 characters.');
-    const state = await this.read();
-    if (state.workspace.id !== workspaceId) throw new Error('Workspace not found.');
-    const now = new Date().toISOString();
-    const scenario: Scenario = {
-      id: uid(),
-      workspaceId,
-      name: name.trim(),
-      kind: 'plan',
-      revision: 1,
-      createdAt: now,
-      updatedAt: now,
-      inputs: structuredClone(inputs),
-    };
-    state.scenarios.push(scenario);
-    state.audit.unshift({
-      id: uid(),
-      scenarioId: scenario.id,
-      action: 'Plan created',
-      actor: 'You (local demo)',
-      at: now,
-      revision: 1,
+    return this.access(async (state) => {
+      if (state.workspace.id !== workspaceId) throw new Error('Workspace not found.');
+      const now = new Date().toISOString();
+      const scenario: Scenario = {
+        id: uid(),
+        workspaceId,
+        name: name.trim(),
+        kind: 'plan',
+        revision: 1,
+        createdAt: now,
+        updatedAt: now,
+        inputs: structuredClone(inputs),
+      };
+      state.scenarios.push(scenario);
+      state.audit.unshift({
+        id: uid(),
+        scenarioId: scenario.id,
+        action: 'Plan created',
+        actor: 'You (local demo)',
+        at: now,
+        revision: 1,
+      });
+      await this.storage.setItem(LOCAL_KEY, JSON.stringify(state));
+      return scenario;
     });
-    await this.storage.setItem(LOCAL_KEY, JSON.stringify(state));
-    return scenario;
   }
   async audit() {
-    return (await this.read()).audit;
+    return this.access((state) => state.audit);
   }
 }

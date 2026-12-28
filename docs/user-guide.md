@@ -28,6 +28,12 @@ Unentered scope, stale progress and missing compensation/FX remain visible. Past
 
 The overview budget uses labeled bars with amounts and percentage shares rather than a color legend. It shows the five largest teams, an aggregated remainder, and shared costs separately. Expand to see every named team in a scrollable list. Archived teams' financial obligations remain included. Team codes are unique within a scenario, including archived teams; duplicating a team clears its code so you can give the copy a new one. Existing plans without codes remain valid.
 
+### Recover from a save or access problem
+
+**Save not confirmed** means the latest write failed or its outcome is unknown. If a form is open, review the error before closing it. For a revision conflict, keep a record of the intended changes in an approved location, close the form and choose **Reload latest plan**. Review what was saved before reapplying changes. Check whether a copy, snapshot or import already exists before retrying after a connection failure. Dismissing the error does not confirm the write.
+
+A change to your workspace role can close open forms and discard unsaved changes. Visible shared plans check access every 30 seconds and when you return to the tab. Two consecutive failed checks hide the plan. Reconnect and choose **Try again**, or sign out. Contact your workspace owner if a plan is missing. In local demo mode, use one tab if the browser lacks Web Locks support.
+
 ### Working with a large portfolio
 
 While a forecast calculates, you can use the scenario selector to switch plans. The previous calculation stops and its figures disappear. The financial export becomes available when the new result is ready. **Discard preview** stops a pending What-if change. **Cancel comparison** stops an estimate range calculation. If a background calculation fails, you can retry on the page. This may temporarily pause interaction.

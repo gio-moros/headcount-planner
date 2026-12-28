@@ -95,7 +95,10 @@ let screens: Record<string, React.ComponentType>;
 const users: { id: string; email: string; password: string }[] = [];
 
 function Workflow() {
-  current = usePlanner();
+  const planner = usePlanner();
+  React.useLayoutEffect(() => {
+    current = planner;
+  }, [planner]);
   const [page, setPage] = useState('Teams');
   const Component = screens[page]!;
   return React.createElement(AppShell, {
@@ -119,8 +122,22 @@ async function fill(label: string, value: string) {
   fireEvent.change(await screen.findByLabelText(label), { target: { value } });
 }
 async function save(label = 'Save changes') {
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: label }));
-  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  const previous = current.scenario;
+  const dialog = screen.getByRole('dialog');
+  fireEvent.click(within(dialog).getByRole('button', { name: label }));
+  // A dialog leaving the accessibility tree alone does not confirm persistence.
+  await waitFor(() => {
+    expect(dialog.isConnected).toBe(false);
+    expect(current.saving).toBe(false);
+    expect(current.saveUnconfirmed).toBe(false);
+    if (label === 'Save changes') {
+      expect(current.scenario?.id).toBe(previous!.id);
+      expect(current.scenario?.revision).toBe(previous!.revision + 1);
+    } else if (label === 'Duplicate scenario' || label === 'Create snapshot') {
+      expect(current.scenario?.id).toBeTruthy();
+      expect(current.scenario?.id).not.toBe(previous!.id);
+    }
+  });
 }
 async function succeed<T extends { data: unknown; error: { message: string } | null }>(
   request: PromiseLike<T>,
@@ -239,6 +256,10 @@ it('connects sign-in, workspace creation, financial edits, snapshots, viewer inv
   await fill('Amount', '300');
   await fill('Start date', '2027-01-01');
   await save();
+  expect(current.scenario!.inputs.expenses).toMatchObject([
+    { name: 'Shared software', amount: 300, cadence: 'monthly', startDate: '2027-01-01' },
+  ]);
+  expect(screen.getByRole('row', { name: /2027-03.*\$12,300.*\$36,900/ })).toBeTruthy();
   expect(current.forecast!.monthlyCosts.map((month) => month.total)).toEqual([12300, 12300, 12300]);
   fireEvent.click(screen.getByRole('button', { name: 'Export table CSV' }));
   const csv = Papa.parse<Record<string, string>>(mocks.download.mock.calls[0]![0], {
@@ -428,7 +449,7 @@ it('connects sign-in, workspace creation, financial edits, snapshots, viewer inv
       new_role: null,
     }),
   );
-  await act(async () => current.reload());
+  fireEvent.focus(window);
   await screen.findByRole('textbox', { name: 'Workspace name' });
   expect(current.scenario).toBeUndefined();
   expect(screen.queryByText('$12,300')).toBeNull();
