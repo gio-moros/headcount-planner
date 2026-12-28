@@ -96,8 +96,9 @@ const compactUsd = new Intl.NumberFormat('en-US', {
 });
 export const money = (amount: number, compact = false) =>
   compact ? compactUsd.format(amount) : financialMoney(amount);
-const fteFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 4 });
-export const formatFte = (value: number) => fteFormat.format(value);
+const fteFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 20 });
+export const formatFte = (value: number) =>
+  value !== 0 && Math.abs(value) < 1e-20 ? String(value) : fteFormat.format(value);
 const roundedNumber = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 });
 export const number = (n: number) => roundedNumber.format(n);
 export const monthLabel = (month: string, short = false) =>

@@ -4,12 +4,13 @@ import { COST_CATEGORIES, type CostCategory, type Forecast } from './types';
 type Detail = Pick<Forecast, 'monthlyCosts' | 'capacity' | 'costLines'>;
 
 function collectMonths(forecast: Detail, team?: string | null) {
-  const months = forecast.monthlyCosts.map(({ month }) => ({
+  const months = forecast.monthlyCosts.map(({ month, fte }) => ({
     month,
     total: new Decimal(0),
     missing: new Set<CostCategory>(),
     headcount: 0,
-    fte: new Decimal(0),
+    // Use the engine's direct organization balance, never a sum of reported team numbers.
+    fte: new Decimal(team === undefined ? fte : 0),
     categories: Object.fromEntries(COST_CATEGORIES.map((category) => [category, new Decimal(0)])),
   }));
   const byMonth = new Map(months.map((row) => [row.month, row]));
@@ -28,7 +29,7 @@ function collectMonths(forecast: Detail, team?: string | null) {
     if (!inScope(cap.teamId)) continue;
     const row = byMonth.get(cap.month)!;
     row.headcount += cap.headcount;
-    row.fte = row.fte.add(cap.fte);
+    if (team !== undefined) row.fte = row.fte.add(cap.fte);
   }
   return months;
 }
@@ -111,8 +112,8 @@ export function monthlyBalances(forecast: Forecast, teamId?: string) {
   );
 }
 
-function allPeriods(detail: Detail) {
-  const months = collectMonths(detail);
+function allPeriods(detail: Detail, teamId?: string | null) {
+  const months = collectMonths(detail, teamId);
   return {
     month: withCumulativeStatus(aggregate(months, 'month')),
     quarter: withCumulativeStatus(aggregate(months, 'quarter')),
@@ -136,7 +137,7 @@ export function financialBreakdown(forecast: Forecast) {
   for (const line of forecast.costLines) scope(line.teamId).costLines.push(line);
   return {
     organization: allPeriods(forecast),
-    teams: [...scopes].map(([teamId, detail]) => ({ teamId, periods: allPeriods(detail) })),
+    teams: [...scopes].map(([teamId, detail]) => ({ teamId, periods: allPeriods(detail, teamId) })),
   };
 }
 

@@ -24,6 +24,8 @@ import type {
 } from './types';
 import { activeOn, createPositionResolver, rampOn } from './positions';
 import {
+  ACCRUAL_ENGINE_VERSION,
+  CLOSING_BALANCE_ENGINE_VERSION,
   ENGINE_VERSION,
   LEGACY_ENGINE_VERSION,
   inputsForEngine,
@@ -46,8 +48,9 @@ export function calculateForecast(
 ): Forecast {
   const version = options.version ?? ENGINE_VERSION;
   inputs = inputsForEngine(inputs, version);
-  const current = version === ENGINE_VERSION;
-  const Money = current ? Accrual : Decimal;
+  const exactClosing = version === CLOSING_BALANCE_ENGINE_VERSION;
+  const correctedAccruals = exactClosing || version === ACCRUAL_ENGINE_VERSION;
+  const Money = correctedAccruals ? Accrual : Decimal;
   const { assumptions: a } = inputs;
   const positionAt = createPositionResolver(inputs);
   const calendar = createCapacityCalendar(inputs);
@@ -89,6 +92,10 @@ export function calculateForecast(
       );
   const teamMap = new Map(inputs.teams.map((t) => [t.id, t]));
   const capacityMap = new Map<string, CapacityMonth>();
+  // Accumulate both scopes directly from the effective contracts. Converting a team
+  // balance to a number before consolidation can change the organization result.
+  const teamFte = new Map<CapacityMonth, Decimal>();
+  const organizationFte = new Map<string, Decimal>();
   for (const month of months)
     for (const team of inputs.teams)
       capacityMap.set(`${month}:${team.id}`, {
@@ -146,13 +153,13 @@ export function calculateForecast(
     // Current accruals share a month-specific denominator. Sum the numerators
     // before division so repeating daily rates cannot move a half-cent tie.
     const monthDays = daysInMonth(day);
-    const scale = current ? monthDays * 12 : 1;
+    const scale = correctedAccruals ? monthDays * 12 : 1;
     const annualDaily = (value: number, fte: number) => {
       const full = new Money(value).mul(fte);
-      return current ? full : full.div(12 * monthDays);
+      return correctedAccruals ? full : full.div(12 * monthDays);
     };
     const monthlyDaily = (value: number) =>
-      current ? new Money(value).mul(12) : new Money(value).div(monthDays);
+      correctedAccruals ? new Money(value).mul(12) : new Money(value).div(monthDays);
     const singleCharge = (value: number) => new Money(value).mul(scale);
     for (const original of inputs.positions) {
       if (!activeOn(original, day)) continue;
@@ -161,7 +168,10 @@ export function calculateForecast(
       const cap = capacityMap.get(`${month}:${p.teamId}`)!;
       if (monthEnd) {
         cap.headcount++;
-        cap.fte += p.fte;
+        if (exactClosing) {
+          teamFte.set(cap, (teamFte.get(cap) ?? new Accrual(0)).add(p.fte));
+          organizationFte.set(month, (organizationFte.get(month) ?? new Accrual(0)).add(p.fte));
+        } else cap.fte += p.fte;
       }
       if (working) {
         const contribution =
@@ -414,7 +424,7 @@ export function calculateForecast(
     }
     let low = 0;
     let fte: number;
-    if (current) {
+    if (correctedAccruals) {
       // Search the actual proposal grid. A continuous approximation just above
       // a tenth would otherwise round up to an unnecessary additional tenth.
       let upperTenths = high * 10;
@@ -447,7 +457,7 @@ export function calculateForecast(
         'MISSING_FX',
         `Missing ${line.currency} → USD rate for ${line.month}. Totals are incomplete.`,
       );
-    const divisor = current ? 12 * daysInMonth(line.month + '-01') : 1;
+    const divisor = correctedAccruals ? 12 * daysInMonth(line.month + '-01') : 1;
     return {
       ...line,
       sourceAmount: amount?.div(divisor).toDecimalPlaces(6).toNumber() ?? null,
@@ -460,7 +470,7 @@ export function calculateForecast(
   let cumulative = new Decimal(0);
   const capacity = [...capacityMap.values()].map((c) => ({
     ...c,
-    fte: rounded(c.fte),
+    fte: exactClosing ? (teamFte.get(c)?.toNumber() ?? 0) : rounded(c.fte),
     personWeeks: rounded(c.personWeeks),
     usedPersonWeeks: rounded(c.usedPersonWeeks),
   }));
@@ -483,7 +493,9 @@ export function calculateForecast(
       cumulative: cumulative.toNumber(),
       complete: lines.every((l) => l.usd !== null),
       headcount: caps.reduce((n, c) => n + c.headcount, 0),
-      fte: rounded(caps.reduce((n, c) => n + c.fte, 0)),
+      fte: exactClosing
+        ? (organizationFte.get(month)?.toNumber() ?? 0)
+        : rounded(caps.reduce((n, c) => n + c.fte, 0)),
       categories,
     };
   });

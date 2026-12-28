@@ -44,6 +44,7 @@ Copy this template into a release issue or protected operational record. Complet
 - [ ] Configure uptime, Auth delivery, database/storage, error and backup alerts with a named responder and linked [runbook](operations.md).
 - [ ] Set organization-specific service objectives, recovery time, acceptable data loss and retention; verify them with hosted evidence.
 - [ ] Restore an actual retained backup into isolated staging and verify data, roles, Auth settings and an authenticated workflow.
+- [ ] Confirm migration 010 on the target. Reload a 2.1.1 review and a 2.1.2 review, then check the monthly FTE and payroll in both workbooks.
 - [ ] Exercise rollback to a build supporting every stored engine version.
 - [ ] Confirm no secrets, real compensation or raw forecast inputs are in public logs, artifacts, analytics or source control.
 

@@ -62,6 +62,12 @@ beforeAll(async () => {
       'utf8',
     ),
   );
+  await db.exec(
+    await readFile(
+      new URL('../supabase/migrations/202612280010_closing_balances.sql', import.meta.url),
+      'utf8',
+    ),
+  );
   await acting(owner);
   workspace = (
     await call('select public.create_workspace($1,$2) as id', [
@@ -219,7 +225,10 @@ describe('PostgreSQL authorization and transactions', () => {
     const previous = await copy(scenario, 2, true, '2.1.0');
     expect(previous.snapshot_engine_version).toBe('2.1.0');
     expect((await copy(previous.id, 1, true, '2.1.1')).snapshot_engine_version).toBe('2.1.0');
-    expect((await copy(scenario, 2, true, '2.1.1')).snapshot_engine_version).toBe('2.1.1');
+    const accrual = await copy(scenario, 2, true, '2.1.1');
+    expect(accrual.snapshot_engine_version).toBe('2.1.1');
+    expect((await copy(accrual.id, 1, true, '2.1.2')).snapshot_engine_version).toBe('2.1.1');
+    expect((await copy(scenario, 2, true, '2.1.2')).snapshot_engine_version).toBe('2.1.2');
     expect((await copy(current.id, 1, true, '2.1.0')).snapshot_engine_version).toBe('2.0.1');
     await expect(copy(scenario, null)).rejects.toThrow('REVISION_CONFLICT');
     await expect(copy(scenario, 1)).rejects.toThrow('REVISION_CONFLICT');

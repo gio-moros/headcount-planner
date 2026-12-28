@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import type { User } from '@supabase/supabase-js';
 import { emptyInputs } from '../src/domain/sample';
+import { ENGINE_VERSION } from '../src/domain/versions';
 import type { Scenario } from '../src/domain/types';
 
 // Exercise actual SDK response decoding with a synthetic transport, never a live endpoint.
@@ -196,7 +197,7 @@ it('preserves explicit conflicts and validates new plan and snapshot acknowledge
       id: 'snapshot',
       kind: 'snapshot',
       revision: 1,
-      snapshot_engine_version: '2.1.1',
+      snapshot_engine_version: ENGINE_VERSION,
     }),
   );
   expect((await repo.clone(source, 'Review', true)).kind).toBe('snapshot');

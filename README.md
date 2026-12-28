@@ -2,7 +2,7 @@
 
 Forma helps engineering and finance leaders plan team capacity, project delivery, hiring, and engineering expense. It is a desktop-first React Native / Expo web application with a fictional local demo and authenticated Supabase workspaces.
 
-The current engine is **2.1.1**. Apply migrations through **009** before upgrading a shared workspace. The local setup command does this automatically. See the [audit and remaining release work](docs/system-audit.md) and [financial conventions](docs/financial-model.md).
+The current engine is **2.1.2**. Apply migrations through **010** before upgrading a shared workspace. The local setup command does this automatically. See the [audit and remaining release work](docs/system-audit.md) and [financial conventions](docs/financial-model.md).
 
 ## Run with Docker
 

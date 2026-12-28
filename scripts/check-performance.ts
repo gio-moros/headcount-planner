@@ -4,6 +4,7 @@ import { performance } from 'node:perf_hooks';
 import { cpus } from 'node:os';
 import { calculateForecast } from '../src/domain/forecast';
 import {
+  ACCRUAL_ENGINE_VERSION,
   ENGINE_VERSION,
   COMPENSATION_ENGINE_VERSION,
   SUPPORTED_ENGINES,
@@ -32,9 +33,12 @@ for (const [name, spec] of Object.entries(cases)) {
     const started = performance.now();
     const forecast = calculateForecast(inputs, { version });
     const elapsedMs = Math.round(performance.now() - started);
-    // These fixtures contain no half-cent ties or exact-tenth gaps affected by 2.1.1.
+    // These fixtures have no half-cent ties, exact-tenth gaps or high-precision FTE.
     // Compare all fields against the pre-optimization fixture except the engine label.
-    const reference = version === ENGINE_VERSION ? COMPENSATION_ENGINE_VERSION : version;
+    const reference =
+      version === ENGINE_VERSION || version === ACCRUAL_ENGINE_VERSION
+        ? COMPENSATION_ENGINE_VERSION
+        : version;
     const forecastHash = hash({ ...forecast, version: reference });
     const expected = baselines.forecasts[name as keyof typeof baselines.forecasts][reference];
     if (forecastHash !== expected)
@@ -131,7 +135,8 @@ for (const [teams, budgetMs] of [
   const start = performance.now();
   const forecast = calculateForecast(inputs);
   const elapsedMs = Math.round(performance.now() - start);
-  const forecastHash = hash(forecast);
+  // Handoff baselines were recorded with 2.1.1. Only the version label changes.
+  const forecastHash = hash({ ...forecast, version: ACCRUAL_ENGINE_VERSION });
   const blocked = forecast.staffingGaps.filter((gap) => !gap.feasible).length;
   const contractMatches = forecastHash === baselines.handoffPressure[teams] && blocked === teams;
   if (!contractMatches) failures.push(`Handoff pressure (${teams} teams): forecast changed`);
@@ -141,6 +146,7 @@ for (const [teams, budgetMs] of [
     case: 'handoff-pressure',
     teams,
     version: forecast.version,
+    reference: ACCRUAL_ENGINE_VERSION,
     blocked,
     elapsedMs,
     budgetMs,

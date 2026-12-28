@@ -398,7 +398,7 @@ describe('the application CloudRepository against real local Supabase', () => {
     expect(preserved.snapshotEngineVersion).toBe('2.1.0');
     expect(calculateScenarioForecast(preserved).monthlyCosts[0]!.total).toBe(10000);
     const review = await repo.clone(plan, 'Corrected accrual review', true);
-    expect(review.snapshotEngineVersion).toBe('2.1.1');
+    expect(review.snapshotEngineVersion).toBe(ENGINE_VERSION);
     const forecast = calculateScenarioForecast(review);
     const bytes = await buildForecastWorkbook(review, forecast);
     const book = new Excel.Workbook();
@@ -409,6 +409,56 @@ describe('the application CloudRepository against real local Supabase', () => {
     expect(sheet.getCell(3, column('Cumulative known USD')).value).toBe(20000.02);
     expect(sheet.getCell(3, column('Complete')).value).toBe('Yes');
     expect(sheet.getCell(3, column('Cumulative complete')).value).toBe('No');
+  });
+
+  it('reloads fractional contracts under both closing policies and reconciles each review to its workbook', async () => {
+    await signIn(0);
+    const inputs = financialInputs();
+    const first = inputs.positions[0]!;
+    first.fte = 0.33335;
+    inputs.teams.push({ ...inputs.teams[0]!, id: 'other', name: 'Other' });
+    inputs.positions.push({ ...first, id: 'other-seat', teamId: 'other', fte: 0.66665 });
+    inputs.changes = [
+      { id: 'move', positionId: 'other-seat', effectiveDate: '2027-02-15', teamId: 'team' },
+    ];
+    const plan = await repo.create(workspaces[1]!, 'Two teams', inputs);
+    const old = await client.rpc('clone_scenario_versioned', {
+      source_id: plan.id,
+      expected_revision: plan.revision,
+      new_name: 'Rounded review',
+      as_snapshot: true,
+      engine_version: '2.1.1',
+    });
+    expect(old.error).toBeNull();
+    const current = await repo.clone(plan, 'Consolidated review', true);
+    const saved = (await repo.list(plan.workspaceId)).scenarios;
+    for (const [id, version, jan] of [
+      [old.data.id, '2.1.1', 1.0001],
+      [current.id, ENGINE_VERSION, 1],
+    ] as const) {
+      const snapshot = saved.find((row) => row.id === id)!;
+      const copy = await repo.clone(snapshot, 'Copy of ' + version, true);
+      expect(copy.snapshotEngineVersion).toBe(version);
+      const forecast = calculateScenarioForecast(copy);
+      expect(forecast.monthlyCosts.map((row) => row.fte)).toEqual([jan, 1, 1]);
+      expect(forecast.monthlyCosts.map((row) => row.total)).toEqual([12000, 12000, 12000]);
+      await expect(repo.save(snapshot, inputs)).rejects.toThrow('immutable');
+      const book = new Excel.Workbook();
+      await book.xlsx.load((await buildForecastWorkbook(copy, forecast)) as any);
+      for (const [name, fte, usd] of [
+        ['Monthly forecast', jan, 12000],
+        ['Quarterly forecast', 1, 36000],
+        ['Annual forecast', 1, 36000],
+        ['Monthly by team', version === '2.1.1' ? 0.3334 : 0.33335, 4000.2],
+      ] as const) {
+        const sheet = book.getWorksheet(name)!;
+        const value = (key: string) =>
+          sheet.getCell(2, (sheet.getRow(1).values as string[]).indexOf(key)).value;
+        expect(value('Month-end FTE')).toBe(fte);
+        expect(value('Known expense USD')).toBe(usd);
+        expect(value('Engine version')).toBe(version);
+      }
+    }
   });
 
   it('reconciles a committed salary change when the response is lost, without duplicate writes', async () => {

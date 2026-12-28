@@ -77,7 +77,7 @@ npm run build:production
 
 ## Migration and version compatibility
 
-All nine migrations are required. Migrations 003–004 enforce the JSON field and relational contract; 005 pins snapshot versions; 006 rejects null revisions; 007–008 support effective compensation and engine `2.1.0`. Apply 009 before releasing a client that saves `2.1.1` snapshots. This migration extends the allowed version list without changing historical plans. Migrations 003 and 007 validate existing data and stop on invalid plans. Investigate and explicitly repair editable input data before retrying; do not rewrite historical snapshots or disable validation.
+All ten migrations are required. Migrations 003–004 enforce the JSON field and relational contract; 005 pins snapshot versions; 006 rejects null revisions; 007–008 support effective compensation and engine `2.1.0`. Migration 009 allows `2.1.1` snapshots. Apply 010 before deploying the `2.1.2` client. Both extend the allowed version list and leave stored plans intact. Refresh older clients before the first new snapshot. Clients that only support `2.1.1` or earlier cannot load a workspace containing a `2.1.2` review. Migrations 003 and 007 validate existing data and stop on invalid plans. Investigate and explicitly repair editable input data before retrying; do not rewrite historical snapshots or disable validation.
 
 Future migrations must be tested against existing plans and supported historical snapshots. Record expected lock/load impact and a recovery path. A database migration is not undone by reverting the web bundle. Prefer compatible additions and a reviewed forward fix over destructive rollback.
 
@@ -89,6 +89,6 @@ Verify Auth email delivery, invitation acceptance, all roles, revocation, confli
 
 ## Rollback
 
-For an application regression, select the retained verified deployment for the same backend. Confirm it can interpret every stored review version, including `2.1.1`, `2.1.0`, `2.0.1` and `2.0.0`. Test its sign-in, read and save paths on staging before promotion. A pre-versioning client is not a safe fallback once current reviews exist.
+For an application regression, select the retained verified deployment for the same backend. Confirm it can interpret every stored review version, including `2.1.2`, `2.1.1`, `2.1.0`, `2.0.1` and `2.0.0`. Test its sign-in, read and save paths on staging before promotion. A pre-versioning client is not a safe fallback once current reviews exist.
 
 For schema/data incidents, stop the rollout and preserve evidence. Use a reviewed forward migration or the [verified recovery procedure](recovery.md). Never test a restore on the live database. Record any data-loss window and require the service owner to authorize actual recovery. After rollback, repeat the affected smoke tests and record the incident in the release history.
