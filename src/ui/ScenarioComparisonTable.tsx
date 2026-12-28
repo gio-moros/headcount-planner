@@ -150,11 +150,11 @@ export function ScenarioComparisonTable({ view, comparison, names }: Props) {
           fitColumns
           columns={[
             { label: 'Scenario', flex: 1.8 },
-            { label: 'Known shared spend', flex: 1.25 },
+            { label: 'Known spend USD', flex: 1.25 },
             { label: 'Δ vs active plan', flex: 1.25 },
             { label: 'Comparison status', flex: 1.4 },
-            { label: 'Shared end people' },
-            { label: 'Shared end FTE' },
+            { label: 'Closing headcount' },
+            { label: 'Closing FTE' },
             { label: 'Projects at risk' },
             { label: 'Capacity gap' },
             { label: 'Whole hires' },

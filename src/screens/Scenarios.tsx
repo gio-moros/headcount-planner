@@ -16,7 +16,7 @@ import {
   download,
   exportWorkbook,
 } from '../domain/transfers';
-import { colors, money, styles } from '../ui/theme';
+import { colors, financialMoney, styles } from '../ui/theme';
 import {
   Banner,
   Button,
@@ -175,16 +175,17 @@ export default function Scenarios() {
               {s.id === scenario.id && <Check size={17} color={colors.accent} />}
             </View>
             <T style={styles.sectionTitle}>{names.get(s.id)}</T>
-            <T style={{ fontFamily: 'Manrope_700Bold', fontSize: 30, letterSpacing: -1 }}>
-              {money(totalCost, true)}
+            <T style={{ fontFamily: 'Manrope_700Bold', fontSize: 24, letterSpacing: -0.5 }}>
+              {financialMoney(totalCost)}
             </T>
             <T style={styles.caption}>
-              {s.inputs.assumptions.horizonMonths} months · {s.inputs.assumptions.startDate} · USD
+              Full plan · {s.inputs.assumptions.startDate.slice(0, 7)} to{' '}
+              {f.monthlyCosts.at(-1)!.month} · USD
               {!s.inputs.assumptions.confirmed ? ' · draft assumptions' : ''}
               {f.monthlyCosts.some((m) => !m.complete) ? ' · incomplete' : ''}
             </T>
             <T style={styles.caption}>
-              At plan end · {endHeadcount} people · {formatFte(endFte)} FTE
+              At plan end · Headcount {endHeadcount} · {formatFte(endFte)} FTE
             </T>
             <View style={[styles.row, { justifyContent: 'space-between' }]}>
               <T style={styles.caption}>
@@ -207,7 +208,7 @@ export default function Scenarios() {
           <T style={styles.sectionTitle}>Scenario comparison</T>
           <T style={[styles.caption, { marginTop: 6 }]}>
             {commonMonths.length
-              ? `Shared-period spend: ${commonMonths[0]} to ${commonMonths[commonMonths.length - 1]} · ${commonMonths.length} shared month${commonMonths.length === 1 ? '' : 's'}`
+              ? `Comparing ${commonMonths[0]} to ${commonMonths[commonMonths.length - 1]} · ${commonMonths.length} shared month${commonMonths.length === 1 ? '' : 's'}`
               : 'No shared months. Choose a plan with overlapping dates to compare spending.'}
           </T>
         </View>

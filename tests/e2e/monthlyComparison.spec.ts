@@ -53,6 +53,7 @@ test('a prior review outside the shared horizon cannot prevent comparing two sel
   });
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
+  await page.setViewportSize({ width: 1440, height: 1360 });
   await page.goto('/scenarios');
   await expect(page.getByText(/No shared months/)).toBeVisible();
   await page.getByRole('combobox', { name: 'Compare with', exact: true }).selectOption('option');
@@ -63,6 +64,12 @@ test('a prior review outside the shared horizon cannot prevent comparing two sel
       .filter({ hasText: 'Spring hiring' })
       .getByRole('cell', { name: '0.75', exact: true }),
   ).toBeVisible();
+  await expect(
+    page.getByText('Full plan · 2027-02 to 2027-05 · USD', { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText('At plan end · Headcount 1 · 0.5 FTE', { exact: true })).toHaveCount(
+    2,
+  );
   const view = page.getByRole('combobox', { name: 'Comparison view' });
   await view.selectOption('monthly');
   const april = page
