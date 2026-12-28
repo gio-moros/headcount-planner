@@ -335,6 +335,13 @@ describe('the application CloudRepository against real local Supabase', () => {
     expect(baseline.inputs.positions[0]!.annualSalary).toBe(120000);
     await expect(repo.save(baseline, baseline.inputs)).rejects.toThrow('Not authorized');
     await expect(repo.clone(baseline, 'Viewer copy', false)).rejects.toThrow('Not authorized');
+    await expect(repo.create(target, 'Viewer plan', baseline.inputs)).rejects.toThrow(
+      'Not authorized',
+    );
+    await expect(
+      repo.createAlternative(baseline, 'Viewer alternative', baseline.inputs),
+    ).rejects.toThrow('Not authorized');
+    expect((await repo.list(target)).scenarios).toEqual(visible.scenarios);
     const forecast = calculateForecast(baseline.inputs);
     const bytes = await buildForecastWorkbook(baseline, forecast);
     const book = new Excel.Workbook();
@@ -402,5 +409,40 @@ describe('the application CloudRepository against real local Supabase', () => {
     expect(sheet.getCell(3, column('Cumulative known USD')).value).toBe(20000.02);
     expect(sheet.getCell(3, column('Complete')).value).toBe('Yes');
     expect(sheet.getCell(3, column('Cumulative complete')).value).toBe('No');
+  });
+
+  it('reconciles a committed salary change when the response is lost, without duplicate writes', async () => {
+    await signIn(0);
+    const base = await repo.create(workspaces[1]!, 'Loss of confirmation', financialInputs());
+    const inputs = structuredClone(base.inputs);
+    inputs.positions[0]!.annualSalary = 150000;
+    const realFetch = globalThis.fetch;
+    let committed = 0;
+    const transport = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const res = await realFetch(input, init);
+      if (new URL(res.url).pathname.endsWith('/rpc/save_scenario') && res.ok) {
+        await res.arrayBuffer();
+        committed++;
+        throw new TypeError('Synthetic connection lost after database commit');
+      }
+      return res;
+    });
+    try {
+      await expect(repo.save(base, inputs)).rejects.toThrow(/not confirmed.*reload/i);
+    } finally {
+      transport.mockRestore();
+    }
+    expect(committed).toBe(1);
+    const latest = (await repo.list(workspaces[1])).scenarios.find((x) => x.id === base.id)!;
+    expect(latest.revision).toBe(base.revision + 1);
+    expect(latest.inputs).toEqual(inputs);
+    expect(calculateScenarioForecast(latest).monthlyCosts.map((m) => m.total)).toEqual([
+      15000, 15000, 15000,
+    ]);
+    const audit = await repo.audit(workspaces[1]!);
+    expect(
+      audit.filter((row) => row.scenarioId === base.id && row.revision === latest.revision),
+    ).toHaveLength(1);
+    await expect(repo.save(base, inputs)).rejects.toThrow('REVISION_CONFLICT');
   });
 });

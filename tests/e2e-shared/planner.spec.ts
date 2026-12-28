@@ -66,16 +66,8 @@ async function signIn(
   await expect(page.getByRole('textbox', { name: 'Workspace name', exact: true })).toBeVisible();
 }
 
-test('shared sign-in, staffing, financial exports, conflicts, snapshots and viewer access', async ({
-  page,
-  context,
-  browser,
-  shared,
-}) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  await signIn(page, shared, shared.owner.email);
-  await fill(page, 'Workspace name', 'Shared browser verification');
+async function createWorkspace(page: Page, name: string) {
+  await fill(page, 'Workspace name', name);
   await page.getByRole('button', { name: 'Create workspace', exact: true }).click();
   await fill(page, 'Forecast start date', '2027-01-01');
   await fill(page, 'Forecast horizon (months)', '3');
@@ -90,6 +82,19 @@ test('shared sign-in, staffing, financial exports, conflicts, snapshots and view
   const selector = page.getByRole('combobox', { name: 'Active scenario', exact: true });
   await expect(selector).toBeVisible();
   const baselineId = await selector.inputValue();
+  return { selector, baselineId };
+}
+
+test('shared sign-in, staffing, financial exports, conflicts, snapshots and viewer access', async ({
+  page,
+  context,
+  browser,
+  shared,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await signIn(page, shared, shared.owner.email);
+  const { selector, baselineId } = await createWorkspace(page, 'Shared browser verification');
   const baseline = await success(
     shared.client.from('scenarios').select('workspace_id,inputs').eq('id', baselineId).single(),
   );
@@ -332,5 +337,72 @@ test('shared sign-in, staffing, financial exports, conflicts, snapshots and view
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'Work email', exact: true })).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Active scenario' })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('lost acknowledgement stays with the right scenario until a reload recovers the single charge', async ({
+  page,
+  shared,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await signIn(page, shared, shared.owner.email);
+  const { selector, baselineId } = await createWorkspace(page, 'Budget confirmation check');
+  await navigate(page, 'Scenarios');
+  await page.getByRole('button', { name: 'Duplicate scenario', exact: true }).click();
+  await fill(page, 'Scenario name', 'Other plan');
+  await save(page, 'Duplicate scenario');
+  const other = await selector.inputValue();
+  expect(other).not.toBe(baselineId);
+  await selector.selectOption(baselineId);
+  await navigate(page, 'Financial forecast');
+  await page.getByRole('button', { name: 'Add expense', exact: true }).click();
+  await fill(page, 'Expense name', 'Platform license');
+  await fill(page, 'Amount', '240.03');
+  await fill(page, 'Start date', '2027-01-01');
+  const saveRoute = '**/rest/v1/rpc/save_scenario*';
+  const statuses: number[] = [];
+  // Let the actual transaction commit, then discard only its acknowledgement.
+  await page.route(saveRoute, async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    const response = await route.fetch();
+    statuses.push(response.status());
+    await route.abort('failed');
+  });
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await expect(dialog.getByRole('alert')).toContainText('Reload the latest plan before retrying');
+  await page.unroute(saveRoute);
+  expect(statuses).toEqual([200]);
+  await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
+  await expect(page.getByText('Save not confirmed', { exact: true })).toBeVisible();
+  await selector.selectOption(other);
+  await expect(page.getByText('Saved to workspace', { exact: true })).toBeVisible();
+  await navigate(page, 'Scenarios');
+  await expect(
+    page.getByText(/Comparisons and downloads still use the last loaded revisions/),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Rename current plan', exact: true }).click();
+  await fill(page, 'Scenario name', 'Confirmed alternative');
+  await save(page);
+  await expect(page.getByRole('button', { name: 'Reload comparisons' })).toBeVisible();
+  await selector.selectOption(baselineId);
+  await expect(page.getByText('Save not confirmed', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Dismiss', exact: true }).click();
+  await page.getByRole('button', { name: 'Reload latest plan', exact: true }).click();
+  await expect(page.getByText('Saved to workspace', { exact: true })).toBeVisible();
+  await expect(selector).toHaveValue(baselineId);
+  await expect(selector.locator('option:checked')).toHaveText('Baseline');
+  await expect(page.getByText(/Comparisons and downloads still use/)).toHaveCount(0);
+  await navigate(page, 'Financial forecast');
+  await expect(page.getByText('Platform license', { exact: true })).toHaveCount(1);
+  expect(
+    (await csvDownload(page, 'Export table CSV')).map((row) => Number(row['Known expense USD'])),
+  ).toEqual([240.03, 240.03, 240.03]);
+  const stored = await success(
+    shared.client.from('scenarios').select('inputs,revision').eq('id', baselineId).single(),
+  );
+  expect(stored!.revision).toBe(2);
+  expect(stored!.inputs.expenses).toHaveLength(1);
   expect(errors).toEqual([]);
 });

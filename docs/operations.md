@@ -34,10 +34,11 @@ Collect request identifiers, operation names, commit/version and aggregate timin
 ## Save fails or shows a conflict
 
 1. Preserve the user's draft privately. Record the operation and scenario revision without its payload.
-2. For a conflict, reload the latest scenario, compare the intended change and reapply it. Do not force an overwrite or remove revision checks.
-3. For validation failure, inspect dates, references, assignments and newly recognized compensation fields. Repair the editable input through a reviewed change.
-4. For permission failure, verify current membership and selected workspace. Revocation takes effect at the database immediately.
-5. If failures affect all users after migration, stop rollout and compare migration history/version compatibility. Use a forward fix or tested recovery, not manual policy disabling.
+2. A shared plan write stops waiting after 30 seconds. A connection loss or cancellation can occur after commit. Check the latest revision, activity log and existing copies before repeating any action.
+3. For a conflict, reload the latest scenario, compare the intended change and reapply it. Do not force an overwrite or remove revision checks.
+4. For validation failure, inspect dates, references, assignments and newly recognized compensation fields. Repair the editable input through a reviewed change.
+5. For permission failure, verify current membership and selected workspace. Revocation takes effect at the database immediately.
+6. If failures affect all users after migration, stop rollout and compare migration history/version compatibility. Use a forward fix or tested recovery, not manual policy disabling.
 
 ## Forecast or export appears wrong
 

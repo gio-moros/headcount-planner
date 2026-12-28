@@ -343,7 +343,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               style={{ fontSize: 10, color: colors.muted, display: width < 600 ? 'none' : 'flex' }}
             >
               {p.saving
-                ? 'Saving…'
+                ? p.savingScenarioId && p.savingScenarioId !== p.scenario.id
+                  ? 'Saving another plan…'
+                  : 'Saving…'
                 : p.saveUnconfirmed
                   ? 'Save not confirmed'
                   : p.mode === 'local'
@@ -399,7 +401,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               label="Active scenario"
               value={p.scenario.id}
               options={p.scenarios.map((s) => ({
-                label: `${s.name}${s.kind === 'snapshot' ? ' · Snapshot' : ''}`,
+                label: `${s.name}${s.kind === 'snapshot' ? ' · Snapshot' : ''}${p.unconfirmedScenarioIds?.has(s.id) ? ' · Save not confirmed' : ''}`,
                 value: s.id,
               }))}
               onChange={p.selectScenario}
@@ -433,6 +435,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             paddingBottom: 40,
           }}
         >
+          {p.saveUnconfirmed && !p.error && !authError && (
+            <View style={[styles.wrap, { marginBottom: 16, alignItems: 'center' }]}>
+              <T style={{ color: colors.amber, fontSize: 13 }}>
+                Changes to this plan are unconfirmed. Check the saved revision before relying on
+                these figures.
+              </T>
+              <Button variant="secondary" small onPress={() => void p.reload()}>
+                Reload latest plan
+              </Button>
+            </View>
+          )}
           {!!(p.error || authError) && (
             <View style={[styles.error, { marginBottom: 20, gap: 12 }]}>
               <T accessibilityRole="alert" style={{ color: colors.red }}>

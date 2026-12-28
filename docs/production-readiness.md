@@ -6,8 +6,9 @@ The [system audit](system-audit.md) is the current findings and pending-work rec
 
 ## Current engineering evidence
 
-- 507 unit/component/PGlite tests passed. Application coverage measured 87.80% of statements, 82.44% of branches, 82.61% of functions and 88.79% of lines. Domain modules reached 98.95% statements, 94.86% branches, 100% functions and 100% lines. The browser and real backend suites are tracked separately.
-- 56 real local Supabase tests across Auth, PostgREST, database policies/RPCs, CloudRepository and connected workflows. Tests cover owner/editor/viewer/outsider isolation, invitations, last-owner protection, null/stale/concurrent revisions, immutable snapshots, independent alternatives, invalid inputs and revoked sessions.
+- 535 unit/component/PGlite tests passed. Application coverage measured 89.55% of statements, 83.79% of branches, 83.61% of functions and 90.20% of lines. Domain modules reached 98.95% statements, 94.86% branches, 100% functions and 100% lines. The browser and real backend suites are tracked separately.
+- The client adapter now has a separate coverage requirement for every measured branch, statement, line and function. Controlled responses cover network and authentication failures. The planner context has a separate line and branch requirement.
+- 57 real local Supabase tests across Auth, PostgREST, database policies/RPCs, CloudRepository and connected workflows. Tests cover owner/editor/viewer/outsider isolation, invitations, last-owner protection, null/stale/concurrent revisions, immutable snapshots, independent alternatives, invalid inputs and revoked sessions.
 - A 36-team backend case round-trips 540 KB of scenario inputs and accepts exactly one of two simultaneous same-revision saves. Small-sample read/write measurements are retained separately from correctness assertions.
 - Sixteen forecast contracts across four supported engines and eight financial/efficiency report contracts preserve pre-optimization results. Two additional full-output checks cover simultaneous handoff delays at 36 and 100 teams. Measured 100-team calculation time improved from about 25 seconds to about 4 seconds locally. See the audit for hardware, workload and limitations.
 - The export check decodes a 36-team workbook in Node. It reconciles 34 periods across monthly, quarterly and annual sheets, including shared costs, categories, closing FTE and headcount. The browser tests exercise real downloads.
@@ -17,7 +18,7 @@ The [system audit](system-audit.md) is the current findings and pending-work rec
 
 CI runs quality checks, application and domain coverage, twelve demo browser journeys, shared-backend/recovery checks, performance contracts and Docker verification. Required **Release checks** succeeds only if all six jobs pass. **CodeQL** and **Dependency review** are also required on the protected main branch; direct/force pushes are blocked. Secret scanning, push protection and private vulnerability reporting are enabled. Review open repository alerts separately. The updated lockfile passes a full npm audit.
 
-Main at `279c99b` passed [full verification](https://github.com/gio-moros/headcount-planner/actions/runs/52397614444) and [security checks](https://github.com/gio-moros/headcount-planner/actions/runs/52397614402) after [PR 29](https://github.com/gio-moros/headcount-planner/pull/29). For a newer revision, inspect the [current checks](https://github.com/gio-moros/headcount-planner/actions/workflows/verify.yml) on that exact commit.
+Main at `ceedc54` passed [full verification](https://github.com/gio-moros/headcount-planner/actions/runs/52400397738) and [security checks](https://github.com/gio-moros/headcount-planner/actions/runs/52400397657) after [PR 30](https://github.com/gio-moros/headcount-planner/pull/30). For a newer revision, inspect the [current checks](https://github.com/gio-moros/headcount-planner/actions/workflows/verify.yml) on that exact commit.
 
 ## Financial model contract
 
@@ -33,7 +34,7 @@ The reference cases remain: twenty person-weeks with two positions at 50% availa
 
 ## Browser and scale boundaries
 
-CI browser journeys exercise planning/hiring, imports, snapshots, CSV/XLSX downloads, conflicts, keyboard dialog controls, compact navigation and a 36-team roadmap/efficiency workflow. The shared journey includes real email-link navigation, financial reference cases, viewer invitations/revocation and sign-out. The Docker journeys check deep links, mounted-source live refresh and background scenario comparisons. A 100-team test interrupts an active calculation, switches to a one-expense plan, returns to the large plan and reconciles monthly headcount, FTE and spend. These are selected paths, not exhaustive visual/accessibility coverage.
+CI browser journeys exercise planning/hiring, imports, snapshots, CSV/XLSX downloads, conflicts, keyboard dialog controls, compact navigation and a 36-team roadmap/efficiency workflow. The shared journeys include recovery of a committed expense after a lost response, real email-link navigation, financial reference cases, viewer invitations/revocation and sign-out. The Docker journeys check deep links, mounted-source live refresh and background scenario comparisons. A 100-team test interrupts an active calculation, switches to a one-expense plan, returns to the large plan and reconciles monthly headcount, FTE and spend. These are selected paths, not exhaustive visual/accessibility coverage.
 
 GitHub Actions runs the browser suites on isolated runners. Manual visual, screen-reader and expanded planning-control review on the intended deployment is still required.
 

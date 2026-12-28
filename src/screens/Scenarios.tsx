@@ -39,6 +39,8 @@ export default function Scenarios() {
     canCreate,
     canEdit,
     selectScenario,
+    unconfirmedScenarioIds,
+    reload,
   } = usePlanner();
   const [form, setForm] = useState<FormConfig | null>(null);
   const [error, setError] = useState('');
@@ -67,6 +69,7 @@ export default function Scenarios() {
     );
   }, [scenarios]);
   if (!scenario || !forecast) return null;
+  const unconfirmed = included.filter((s) => unconfirmedScenarioIds?.has(s.id));
   const scope = scenarios.length > 1 && (
     <View style={[styles.wrap, { alignItems: 'center', marginBottom: 20 }]}>
       <T style={styles.label}>Compare {names.get(scenario.id)} with</T>
@@ -153,6 +156,20 @@ export default function Scenarios() {
         }
       />
       {scope}
+      {unconfirmed.length > 0 && (
+        <View style={{ marginBottom: 16, alignItems: 'flex-start' }}>
+          <Banner>
+            A save is unconfirmed. Comparisons and downloads still use the last loaded revisions of{' '}
+            {unconfirmed.map((s) => names.get(s.id)).join(', ')}. Reload before making a spending
+            decision.
+          </Banner>
+          {!unconfirmedScenarioIds.has(scenario.id) && (
+            <Button small variant="secondary" onPress={() => void reload()}>
+              Reload comparisons
+            </Button>
+          )}
+        </View>
+      )}
       <View style={[styles.wrap, { marginBottom: 28 }]}>
         {comparison.rows.map(({ scenario: s, forecast: f, totalCost, endHeadcount, endFte }) => (
           <View

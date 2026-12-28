@@ -174,3 +174,21 @@ it('opens compact navigation, dismisses it and navigates to planning and setting
   expect(mocks.push).toHaveBeenCalledWith('/settings');
   expect(screen.getByRole('button', { name: 'Open navigation' })).toBeTruthy();
 });
+
+it('keeps reload available on a narrow screen after dismissing a save error and marks only the affected plan', () => {
+  mocks.width = 390;
+  Object.assign(mocks.planner, {
+    saveUnconfirmed: true,
+    unconfirmedScenarioIds: new Set(['base']),
+  });
+  const app = render(view());
+  expect(screen.getByRole('button', { name: 'Reload latest plan' })).toBeTruthy();
+  expect(screen.getByRole('option', { name: /Base · Save not confirmed/ })).toBeTruthy();
+  expect(screen.getByRole('option', { name: 'Approved · Snapshot' })).toBeTruthy();
+  click('Reload latest plan');
+  expect(mocks.reload).toHaveBeenCalledOnce();
+  mocks.width = 1440;
+  Object.assign(mocks.planner, { saving: true, savingScenarioId: 'copy', saveUnconfirmed: false });
+  app.rerender(view());
+  expect(screen.getByText('Saving another plan…')).toBeTruthy();
+});

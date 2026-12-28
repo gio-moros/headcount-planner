@@ -568,3 +568,202 @@ describe('open workspace permissions and save feedback', () => {
     expect(current.notice).toBe('Scenario renamed.');
   });
 });
+
+describe('confirmation of a specific plan revision', () => {
+  async function twoPlans() {
+    const data = result('A');
+    data.scenarios.push({ ...data.scenarios[0]!, id: 'other', name: 'Staffed alternative' });
+    mocks.list.mockResolvedValue(data);
+    mount();
+    await waitFor(() => expect(current.scenario?.id).toBe('plan-A'));
+    return data;
+  }
+  it('keeps an unresolved baseline conflict after the alternative is saved or a copy is made', async () => {
+    const data = await twoPlans();
+    mocks.save.mockRejectedValueOnce(new Error('REVISION_CONFLICT'));
+    await act(async () => {
+      await expect(current.rename('Lost')).rejects.toThrow('CONFLICT');
+    });
+    expect(current.saveUnconfirmed).toBe(true);
+    act(() => current.selectScenario('other'));
+    expect(current.saveUnconfirmed).toBe(false);
+    expect(current.error).toBeNull();
+    expect(current.unconfirmedScenarioIds.has('plan-A')).toBe(true);
+    mocks.save.mockResolvedValueOnce({ ...data.scenarios[1]!, revision: 2 });
+    await act(async () =>
+      current.update((d) => {
+        d.assumptions.rampDays = 12;
+      }),
+    );
+    act(() => current.selectScenario('plan-A'));
+    expect(current.notice).toBeNull();
+    expect(current.saveUnconfirmed).toBe(true);
+    expect(current.error).toBe('REVISION_CONFLICT');
+    mocks.create.mockResolvedValueOnce({ ...data.scenarios[0]!, id: 'fresh' });
+    await act(async () => current.create('New', emptyInputs().assumptions));
+    expect(current.scenario?.id).toBe('fresh');
+    expect(current.saveUnconfirmed).toBe(false);
+    act(() => current.selectScenario('plan-A'));
+    expect(current.saveUnconfirmed).toBe(true);
+    await act(async () => current.reload());
+    expect(current.unconfirmedScenarioIds.size).toBe(0);
+  });
+  it('keeps late results with the initiating scenario and never announces another plan as saved', async () => {
+    const data = await twoPlans();
+    for (const failed of [false, true]) {
+      const response = deferred<Scenario>();
+      mocks.save.mockReturnValueOnce(response.promise);
+      let operation!: Promise<unknown>;
+      act(() => {
+        operation = current.rename('Updated').catch((e) => e);
+      });
+      act(() => current.selectScenario('other'));
+      expect(current.savingScenarioId).toBe('plan-A');
+      await act(async () => {
+        if (failed) response.reject(new Error('Lost acknowledgement'));
+        else response.resolve({ ...data.scenarios[0]!, revision: 2, name: 'Updated' });
+        await operation;
+      });
+      expect(current.saving).toBe(false);
+      expect(current.scenario?.id).toBe('other');
+      expect(current.notice).toBeNull();
+      expect(current.error).toBeNull();
+      expect(current.saveUnconfirmed).toBe(false);
+      act(() => current.selectScenario('plan-A'));
+      expect(current.scenario?.revision).toBe(2);
+      expect(current.saveUnconfirmed).toBe(failed);
+      expect(current.error).toBe(failed ? 'Lost acknowledgement' : null);
+    }
+  });
+  it('recovers one plan without clearing a second failed save and resets on workspace change', async () => {
+    const data = await twoPlans();
+    for (const item of data.scenarios) {
+      act(() => current.selectScenario(item.id));
+      mocks.save.mockRejectedValueOnce(new Error('Offline ' + item.name));
+      await act(async () => {
+        await expect(current.rename('New')).rejects.toThrow('Offline');
+      });
+      act(() => current.clearError());
+      expect(current.error).toBeNull();
+      expect(current.saveUnconfirmed).toBe(true);
+    }
+    expect(current.unconfirmedScenarioIds.size).toBe(2);
+    mocks.save.mockResolvedValueOnce({ ...data.scenarios[1]!, revision: 2 });
+    await act(async () => current.rename('Confirmed'));
+    expect([...current.unconfirmedScenarioIds]).toEqual(['plan-A']);
+    mocks.list.mockResolvedValueOnce(result('B'));
+    await act(async () => current.switchWorkspace('B'));
+    expect(current.unconfirmedScenarioIds.size).toBe(0);
+    expect(current.error).toBeNull();
+  });
+});
+
+it('distinguishes retrying a failed copy from resolving an edit to its source', async () => {
+  mount();
+  await waitFor(() => expect(current.scenario?.id).toBe('plan-A'));
+  const base = current.scenario!;
+  mocks.clone.mockRejectedValueOnce(new Error('Copy not confirmed'));
+  await act(async () => {
+    await expect(current.clone('Review', true)).rejects.toThrow('Copy not confirmed');
+  });
+  mocks.save.mockResolvedValueOnce({ ...base, revision: 2 });
+  await act(async () => current.rename('Changed'));
+  expect(current.error).toBe('Copy not confirmed');
+  expect(current.saveUnconfirmed).toBe(true);
+  mocks.clone.mockResolvedValueOnce({ ...base, id: 'copy', kind: 'snapshot' });
+  await act(async () => current.clone('Review', true));
+  expect(current.unconfirmedScenarioIds.size).toBe(0);
+});
+
+it('ignores a late failed shared save after the user switches to the local demo and back', async () => {
+  const local = result('sample');
+  mocks.getItem.mockImplementation(async (key: string) =>
+    key === 'forma.planner.v1'
+      ? JSON.stringify({ workspace: local.workspaces[0], scenarios: local.scenarios, audit: [] })
+      : null,
+  );
+  mount();
+  await waitFor(() => expect(current.scenario?.id).toBe('plan-A'));
+  const save = deferred<Scenario>();
+  mocks.save.mockReturnValueOnce(save.promise);
+  let operation!: Promise<unknown>;
+  act(() => {
+    operation = current.rename('New').catch((error) => error);
+  });
+  act(() => current.setDemo(true));
+  await waitFor(() => expect(current.scenario?.id).toBe('plan-sample'));
+  await act(async () => {
+    save.reject(new Error('Previous workspace details'));
+    await operation;
+  });
+  expect(current.mode).toBe('local');
+  expect(current.saving).toBe(false);
+  expect(current.saveUnconfirmed).toBe(false);
+  expect(current.error).toBeNull();
+  act(() => current.setDemo(false));
+  await waitFor(() => expect(current.scenario?.id).toBe('plan-A'));
+  expect(current.mode).toBe('cloud');
+  expect(current.notice).toBeNull();
+});
+it('only saves what-if results against the exact source ID and revision used for the preview', async () => {
+  mount();
+  await waitFor(() => expect(current.scenario?.id).toBe('plan-A'));
+  const preview = emptyInputs('2027-01-01');
+  preview.assumptions.horizonMonths = 6;
+  await expect(current.createAlternative('Wrong plan', preview, 'different', 1)).rejects.toThrow(
+    'Recalculate the preview',
+  );
+  await expect(current.createAlternative('Old version', preview, 'plan-A', 0)).rejects.toThrow(
+    'Recalculate the preview',
+  );
+  expect(mocks.createAlternative).not.toHaveBeenCalled();
+  const source = current.scenario!;
+  mocks.createAlternative.mockResolvedValueOnce({
+    ...source,
+    id: 'proposed',
+    inputs: preview,
+    name: 'Proposed',
+  });
+  await act(async () => current.createAlternative('Proposed', preview, source.id, source.revision));
+  expect(mocks.createAlternative).toHaveBeenCalledWith(source, 'Proposed', preview);
+  expect(current.forecast?.monthlyCosts).toHaveLength(6);
+  expect(current.scenarios[0]!.inputs.assumptions.horizonMonths).toBe(24);
+});
+it('rejects overlapping submissions and keeps the first result authoritative', async () => {
+  mount();
+  await waitFor(() => expect(current.canEdit).toBe(true));
+  const save = deferred<Scenario>();
+  mocks.save.mockReturnValueOnce(save.promise);
+  let request!: Promise<void>;
+  act(() => {
+    request = current.rename('First');
+  });
+  await expect(current.rename('Second')).rejects.toThrow('already in progress');
+  expect(mocks.save).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    save.resolve({ ...current.scenario!, name: 'First', revision: 2 });
+    await request;
+  });
+  expect(current.scenario?.name).toBe('First');
+  expect(current.saveUnconfirmed).toBe(false);
+  mocks.save.mockRejectedValueOnce({});
+  await act(async () => {
+    await expect(current.rename('Third')).rejects.toEqual({});
+  });
+  expect(current.error).toContain('Reload the plan');
+});
+it('refuses all plan actions before a workspace is available', async () => {
+  mocks.list.mockResolvedValue({ workspaces: [], scenarios: [] });
+  mount();
+  await waitFor(() => expect(current.loading).toBe(false));
+  const input = emptyInputs('2027-01-01');
+  await expect(current.update(() => {})).rejects.toThrow('read-only');
+  await expect(current.rename('New')).rejects.toThrow('read-only');
+  await expect(current.clone('Copy', false)).rejects.toThrow('Editor access');
+  await expect(current.createAlternative('New', input, 'missing', 1)).rejects.toThrow(
+    'Editor access',
+  );
+  await expect(current.create('New', input.assumptions)).rejects.toThrow('Editor access');
+  expect(mocks.save).not.toHaveBeenCalled();
+  expect(mocks.create).not.toHaveBeenCalled();
+});

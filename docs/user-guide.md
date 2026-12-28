@@ -36,7 +36,9 @@ In **Settings → Exchange rates**, enter USD per unit of the original currency.
 
 ### Recover from a save or access problem
 
-**Save not confirmed** means the latest write failed or its outcome is unknown. If a form is open, review the error before closing it. For a revision conflict, keep a record of the intended changes in an approved location, close the form and choose **Reload latest plan**. Review what was saved before reapplying changes. Check whether a copy, snapshot or import already exists before retrying after a connection failure. Dismissing the error does not confirm the write.
+**Save not confirmed** means the latest write failed or its outcome is unknown. If a form is open, review the error before closing it. For a revision conflict, keep a record of the intended changes in an approved location, close the form and choose **Reload latest plan**. Review what was saved before reapplying changes. Check whether a copy, snapshot or import already exists before retrying after a connection failure. Dismissing the error leaves the warning and reload action available.
+
+The shared planner stops waiting for a save after 30 seconds. A late change can still reach the database. Check **Settings → Activity** and the saved plan before trying again. Switching to another plan or saving it leaves the first warning in the scenario menu. Comparisons involving that plan show its last loaded figures. Choose **Reload comparisons** to refresh all revisions before using the numbers.
 
 A change to your workspace role can close open forms and discard unsaved changes. Visible shared plans check access every 30 seconds and when you return to the tab. Two consecutive failed checks hide the plan. Reconnect and choose **Try again**, or sign out. Contact your workspace owner if a plan is missing. In local demo mode, use one tab if the browser lacks Web Locks support.
 

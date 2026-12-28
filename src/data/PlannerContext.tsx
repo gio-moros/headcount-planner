@@ -16,6 +16,7 @@ import { useForecastBatch } from './useForecastBatch';
 import { emptyInputs } from '../domain/sample';
 import { LocalRepository, type Repository } from './repository';
 import { CloudRepository, supabase } from './supabase';
+type SaveIssue = { id: string; access: 'edit' | 'create'; message: string | null };
 type Context = {
   mode: 'local' | 'cloud';
   setDemo: (value: boolean) => void;
@@ -36,6 +37,8 @@ type Context = {
   canEdit: boolean;
   canCreate: boolean;
   saving: boolean;
+  savingScenarioId?: string;
+  unconfirmedScenarioIds: ReadonlySet<string>;
   saveUnconfirmed: boolean;
   notice: string | null;
   repo: Repository;
@@ -64,8 +67,13 @@ export function PlannerProvider({ children }: { children: React.ReactNode }) {
   const [workspaceId, setWorkspaceId] = useState('');
   const [scenarios, setScenarios] = useState<Scenario[]>([]);
   const [selected, setSelected] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [saveUnconfirmed, setSaveUnconfirmed] = useState(false);
+  const [savingScenarioId, setSavingScenarioId] = useState<string>();
+  // Dismissal hides the message. The related write still needs confirmation or a reload.
+  const [saveIssues, setSaveIssues] = useState<SaveIssue[]>([]);
+  const unconfirmedScenarioIds = useMemo(
+    () => new Set(saveIssues.map((issue) => issue.id)),
+    [saveIssues],
+  );
   const busy = useRef(false);
   const pendingSave = useRef<Promise<Scenario> | null>(null);
   const epoch = useRef(0);
@@ -80,8 +88,8 @@ export function PlannerProvider({ children }: { children: React.ReactNode }) {
     loadSequence.current += 1;
     busy.current = false;
     pendingSave.current = null;
-    setSaving(false);
-    setSaveUnconfirmed(false);
+    setSavingScenarioId(undefined);
+    setSaveIssues([]);
     setLoadedScope('');
     setError(null);
     setNotice(null);
@@ -97,6 +105,7 @@ export function PlannerProvider({ children }: { children: React.ReactNode }) {
   const visibleScenarios = loadedScope === selectionKey ? scenarios : [];
   const visibleWorkspaces = loadedScope === selectionKey ? workspaces : [];
   const scenario = visibleScenarios.find((s) => s.id === selected) ?? visibleScenarios[0];
+  const selectedId = scenario?.id ?? '';
   const activeScenario = useRef(scenario?.id);
   activeScenario.current = scenario?.id;
   const workspace = visibleWorkspaces.find((w) => w.id === workspaceId) ?? visibleWorkspaces[0];
@@ -183,7 +192,7 @@ export function PlannerProvider({ children }: { children: React.ReactNode }) {
         activeScope.current === selectionKey;
       setLoading(true);
       setNotice(null);
-      setSaveUnconfirmed(false);
+      setSaveIssues([]);
       setLoadedScope('');
       setError(null);
       try {
@@ -294,9 +303,10 @@ export function PlannerProvider({ children }: { children: React.ReactNode }) {
     if (busy.current) throw new Error('A save is already in progress.');
     const requestEpoch = epoch.current;
     const sourceId = activeScenario.current;
+    const otherSave = (issue: SaveIssue) => issue.id !== selectedId || issue.access !== access;
     const current = () => requestEpoch === epoch.current && activeScope.current === selectionKey;
     busy.current = true;
-    setSaving(true);
+    setSavingScenarioId(selectedId);
     setNotice(null);
     setError(null);
     let request: Promise<Scenario> | null = null;
@@ -310,19 +320,24 @@ export function PlannerProvider({ children }: { children: React.ReactNode }) {
           ? previous.map((s) => (s.id === result.id ? result : s))
           : [...previous, result],
       );
-      if (activeScenario.current === sourceId) setSelected(result.id);
-      setSaveUnconfirmed(false);
-      setNotice(message);
+      // A new copy cannot confirm a prior edit to its source.
+      setSaveIssues((previous) => previous.filter(otherSave));
+      if (activeScenario.current === sourceId) {
+        setSelected(result.id);
+        setNotice(message);
+      }
     } catch (e) {
       if (current()) {
         const failure = e as { message?: string; code?: string };
         if (!demo && (failure?.code === '42501' || failure?.message === 'Not authorized')) {
           refreshAccess('changed');
         } else {
-          setSaveUnconfirmed(true);
-          setError(
-            failure?.message || 'Save not confirmed. Reload the plan to check the latest revision.',
-          );
+          const reason =
+            failure?.message || 'Save not confirmed. Reload the plan to check the latest revision.';
+          setSaveIssues((previous) => [
+            { id: selectedId, access, message: reason },
+            ...previous.filter(otherSave),
+          ]);
         }
       }
       throw e;
@@ -330,7 +345,7 @@ export function PlannerProvider({ children }: { children: React.ReactNode }) {
       if (pendingSave.current === request) pendingSave.current = null;
       if (current()) {
         busy.current = false;
-        setSaving(false);
+        setSavingScenarioId(undefined);
       }
     }
   };
@@ -348,8 +363,17 @@ export function PlannerProvider({ children }: { children: React.ReactNode }) {
         setDemo,
         session,
         loading: loading || !authReady,
-        error: (!demo && authError) || error,
+        error:
+          (!demo && authError) ||
+          error ||
+          saveIssues.find((issue) => issue.id === selectedId)?.message ||
+          null,
         clearError: () => {
+          setSaveIssues((previous) =>
+            previous.map((issue) =>
+              issue.id === selectedId ? { ...issue, message: null } : issue,
+            ),
+          );
           setError(null);
           setAuthError(null);
         },
@@ -368,6 +392,7 @@ export function PlannerProvider({ children }: { children: React.ReactNode }) {
         scenarios: visibleScenarios,
         scenario,
         selectScenario: (id) => {
+          if (id !== activeScenario.current) setNotice(null);
           activeScenario.current = id;
           setSelected(id);
         },
@@ -376,8 +401,10 @@ export function PlannerProvider({ children }: { children: React.ReactNode }) {
         retryForecast,
         canEdit,
         canCreate,
-        saving,
-        saveUnconfirmed,
+        saving: savingScenarioId !== undefined,
+        savingScenarioId,
+        unconfirmedScenarioIds,
+        saveUnconfirmed: unconfirmedScenarioIds.has(selectedId),
         notice,
         repo,
         update,
